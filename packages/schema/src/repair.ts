@@ -75,12 +75,12 @@ export const Edit = z
     /** One line, imperative, for the pull request body. */
     rationale: z.string().min(1),
   })
-  .refine((e) => e.end >= e.start, { message: 'end must not precede start' })
+  .refine((e) => e.end >= e.start, { error: 'end must not precede start' })
   .refine((e) => e.before.length === e.end - e.start, {
-    message: 'before must be exactly the bytes the range covers',
+    error: 'before must be exactly the bytes the range covers',
   })
   .refine((e) => e.kind !== 'insert-element' || e.insertedElement !== null, {
-    message: 'insert-element must record the element it inserts',
+    error: 'insert-element must record the element it inserts',
   });
 export type Edit = z.infer<typeof Edit>;
 
@@ -220,7 +220,7 @@ export const VerifiedFix = z.object({
   thresholdEvidence: ThresholdEvidence.extend({
     strictPrecision: z.number().min(0).max(1),
   }).refine((e) => e.strictPrecision >= e.threshold, {
-    message: 'a verified fix cannot rest on a precision below the threshold',
+    error: 'a verified fix cannot rest on a precision below the threshold',
   }),
   /** Where the change landed, for the pull request body. */
   ranges: z.array(SourceRange).min(1),

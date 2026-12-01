@@ -174,10 +174,10 @@ export const RoutingDecision = z
    * It was the second. Making the state unrepresentable deleted the branch.
    */
   .refine((r) => !(r.reason === 'no-implementer' && r.chosen !== null), {
-    message: 'a rule nobody implements cannot have a chosen engine',
+    error: 'a rule nobody implements cannot have a chosen engine',
   })
   .refine((r) => !(r.reason === 'uncalibrated' && r.chosen !== null && r.candidates.length === 0), {
-    message: 'an uncalibrated routing that names an engine must say which candidates it saw',
+    error: 'an uncalibrated routing that names an engine must say which candidates it saw',
   });
 export type RoutingDecision = z.infer<typeof RoutingDecision>;
 
@@ -366,13 +366,13 @@ export const RealCorpus = z
         r.aggregate.accuracy.strictPrecision === null &&
         r.aggregate.accuracy.strictRecall === null &&
         r.aggregate.accuracy.falsePositiveRate === null),
-    { message: 'no real-page accuracy figure may exist before any cell is resolved' },
+    { error: 'no real-page accuracy figure may exist before any cell is resolved' },
   )
   .refine(
     (r) =>
       r.adjudication.ratedCells > 0 ||
       (r.adjudication.kappa === null && r.adjudication.percentAgreement === null),
-    { message: 'an inter-rater figure needs rated cells under it' },
+    { error: 'an inter-rater figure needs rated cells under it' },
   )
   .refine(
     (r) =>
@@ -381,13 +381,13 @@ export const RealCorpus = z
         (r.adjudication.resolvedCells === r.adjudication.totalCells) &&
       (r.adjudication.status === 'awaiting-adjudication') ===
         (r.adjudication.resolvedCells === 0 && r.adjudication.ratedCells === 0),
-    { message: 'the adjudication status must agree with the cell counts' },
+    { error: 'the adjudication status must agree with the cell counts' },
   )
   .refine(
     (r) =>
       (r.adjudication.ratedCells === 0 || r.adjudication.raters.length === 2) &&
       r.adjudication.raters.every((x) => (x.kind === 'model') === (x.model !== null)),
-    { message: 'rated cells need both raters named, and a model rater needs its model' },
+    { error: 'rated cells need both raters named, and a model rater needs its model' },
   );
 export type RealCorpus = z.infer<typeof RealCorpus>;
 
