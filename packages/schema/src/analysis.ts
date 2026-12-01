@@ -26,7 +26,7 @@ export const Proportion = z
     trials: z.number().int().positive(),
   })
   .refine((p) => p.low <= p.value && p.value <= p.high, {
-    message: 'an interval must contain its estimate',
+    error: 'an interval must contain its estimate',
   });
 export type Proportion = z.infer<typeof Proportion>;
 

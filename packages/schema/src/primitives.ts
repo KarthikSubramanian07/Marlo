@@ -143,7 +143,7 @@ export const SourceRange = z
     line: z.number().int().positive(),
     column: z.number().int().positive(),
   })
-  .refine((r) => r.end >= r.start, { message: 'end must not precede start' });
+  .refine((r) => r.end >= r.start, { error: 'end must not precede start' });
 export type SourceRange = z.infer<typeof SourceRange>;
 
 /**
