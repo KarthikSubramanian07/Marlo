@@ -530,7 +530,7 @@ export function measureContrast(
   }
 
   let foreground = textColour.colour;
-  let background: Rgba = TRANSPARENT;
+  let background = TRANSPARENT;
   let sealed = false;
 
   for (const node of [element, ...ancestors(element)]) {
