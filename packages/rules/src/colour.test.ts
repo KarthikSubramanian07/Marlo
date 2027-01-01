@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Rgba } from './colour.js';
 import {
   BLACK,
@@ -248,8 +248,8 @@ describe('properties that must hold for any colour', () => {
   const opaque = fc.tuple(channel, channel, channel).map(([r, g, b]) => rgba(r, g, b));
   const any = fc.tuple(channel, channel, channel, alpha).map(([r, g, b, a]) => rgba(r, g, b, a));
 
-  it('ratio is symmetric and lies in [1, 21]', () => {
-    fc.assert(
+  it('ratio is symmetric and lies in [1, 21]', async () => {
+    await fc.assert(
       fc.property(opaque, opaque, (a, b) => {
         const ratio = contrastRatio(a, b);
         expect(ratio).toBeCloseTo(contrastRatio(b, a), 10);
@@ -260,8 +260,8 @@ describe('properties that must hold for any colour', () => {
     );
   });
 
-  it('compositing an opaque colour is the identity on the result', () => {
-    fc.assert(
+  it('compositing an opaque colour is the identity on the result', async () => {
+    await fc.assert(
       fc.property(opaque, any, (top, backdrop) => {
         expect(over(top, backdrop)).toEqual(top);
       }),
@@ -269,8 +269,8 @@ describe('properties that must hold for any colour', () => {
     );
   });
 
-  it('compositing alpha zero returns the backdrop', () => {
-    fc.assert(
+  it('compositing alpha zero returns the backdrop', async () => {
+    await fc.assert(
       fc.property(opaque, any, (top, backdrop) => {
         const result = over({ ...top, a: 0 }, backdrop);
         if (backdrop.a === 0) expect(result).toEqual(TRANSPARENT);
@@ -280,8 +280,8 @@ describe('properties that must hold for any colour', () => {
     );
   });
 
-  it('composites associatively: (a over b) over c equals a over (b over c)', () => {
-    fc.assert(
+  it('composites associatively: (a over b) over c equals a over (b over c)', async () => {
+    await fc.assert(
       fc.property(any, any, opaque, (a, b, c) => {
         close(over(over(a, b), c), over(a, over(b, c)), 1e-6);
       }),
@@ -289,8 +289,8 @@ describe('properties that must hold for any colour', () => {
     );
   });
 
-  it('round-trips through the format it emits', () => {
-    fc.assert(
+  it('round-trips through the format it emits', async () => {
+    await fc.assert(
       fc.property(any, (colour) => {
         close(parsed(formatColour(colour)), colour, 0);
       }),
@@ -298,8 +298,8 @@ describe('properties that must hold for any colour', () => {
     );
   });
 
-  it('round-trips hex and the modern rgb syntax for integer channels', () => {
-    fc.assert(
+  it('round-trips hex and the modern rgb syntax for integer channels', async () => {
+    await fc.assert(
       fc.property(opaque, (colour) => {
         const hex = `#${[colour.r, colour.g, colour.b]
           .map((c) => c.toString(16).padStart(2, '0'))
