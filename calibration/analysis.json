@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generated": "2026-11-24",
-  "commit": "5c1cd67a9f864b838a4f62f147a1a430f25b83bb",
+  "generated": "2027-01-01",
+  "commit": "2b053c20a85ff1f8ed015a584fa5876eaf417276",
   "renderer": "static",
   "interval": "wilson-95",
   "scopes": [

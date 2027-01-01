@@ -634,13 +634,13 @@
               "3.3.8",
               "4.1.3"
             ],
-            "calibration-generated": "2026-11-24",
+            "calibration-generated": "2027-01-01",
             "calibration-commit": null,
             "corpus-retrieved": "2026-07-29",
             "engines": [
               "marlo@0.1.0",
               "axe-core@4.14.1",
-              "alfa@0.120.0",
+              "alfa@0.121.0",
               "htmlcs@2.5.1"
             ]
           }
@@ -2601,7 +2601,7 @@
           "properties": {
             "reported-by": "alfa",
             "engine-rule-id": "sia-r19",
-            "engine-version": "0.120.0",
+            "engine-version": "0.121.0",
             "routing-reason": "best-measured",
             "agreed-by": [
               "marlo",
@@ -3065,7 +3065,7 @@
           "properties": {
             "reported-by": "alfa",
             "engine-rule-id": "sia-r68",
-            "engine-version": "0.120.0",
+            "engine-version": "0.121.0",
             "routing-reason": "sole-implementer",
             "agreed-by": [
               "marlo",
@@ -3649,7 +3649,7 @@
           "properties": {
             "reported-by": "alfa",
             "engine-rule-id": "sia-r42",
-            "engine-version": "0.120.0",
+            "engine-version": "0.121.0",
             "routing-reason": "best-measured",
             "agreed-by": [
               "axe-core"
