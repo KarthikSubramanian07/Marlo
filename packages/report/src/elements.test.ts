@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { EngineId, EngineVerdict, Outcome, RuleResult } from '@trymarlo/schema';
 import { attributeKey, elementKey, uncoveredPeerFailures } from './elements.js';
 
@@ -63,8 +63,8 @@ describe('elementKey', () => {
     expect(key?.split(' ').length).toBe(65);
   });
 
-  it('agrees with itself under any reordering of attributes', () => {
-    fc.assert(
+  it('agrees with itself under any reordering of attributes', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.stringMatching(/^[a-z][a-z-]{0,8}$/), { maxLength: 8 }),
         fc.boolean(),
@@ -205,7 +205,7 @@ describe('uncoveredPeerFailures', () => {
     expect(uncoveredPeerFailures(results, 'axe-core')).toHaveLength(1);
   });
 
-  it('only ever adds: every peer failure is either covered or returned', () => {
+  it('only ever adds: every peer failure is either covered or returned', async () => {
     const snippets = [CITY, TEL, EMAIL, 'not markup'];
     const engines: EngineId[] = ['marlo', 'axe-core', 'alfa', 'htmlcs'];
     const arbitraryResult = (engine: EngineId) =>
@@ -223,7 +223,7 @@ describe('uncoveredPeerFailures', () => {
             vs.map((v) => verdict(engine, v.outcome, v.snippet)),
           ),
         );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.tuple(...engines.map(arbitraryResult)),
         fc.constantFrom(...engines),

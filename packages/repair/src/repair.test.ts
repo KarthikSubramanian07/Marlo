@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { ActRuleId, CalibrationTable, Edit, Finding } from '@trymarlo/schema';
 import { CalibrationTable as CalibrationTableSchema } from '@trymarlo/schema';
@@ -373,8 +373,8 @@ describe('properties that must hold for any input', () => {
         `<!doctype html><html lang="en"><head><title>t</title></head><body>${tags.join('')}</body></html>`,
     );
 
-  it('every attribute range holds exactly that attribute', () => {
-    fc.assert(
+  it('every attribute range holds exactly that attribute', async () => {
+    await fc.assert(
       fc.property(document, (html) => {
         for (const el of indexElements(html, 'x.html')) {
           for (const [name, range] of el.attrs) {
@@ -389,8 +389,8 @@ describe('properties that must hold for any input', () => {
     );
   });
 
-  it('every attribute occurrence lies inside its own start tag', () => {
-    fc.assert(
+  it('every attribute occurrence lies inside its own start tag', async () => {
+    await fc.assert(
       fc.property(document, (html) => {
         for (const el of indexElements(html, 'x.html')) {
           for (const occurrence of attributeOccurrences(html, el.startTag)) {
@@ -404,8 +404,8 @@ describe('properties that must hold for any input', () => {
     );
   });
 
-  it('every edit describes bytes the document actually contains', () => {
-    fc.assert(
+  it('every edit describes bytes the document actually contains', async () => {
+    await fc.assert(
       fc.property(document, (html) => {
         for (const rule of rulesWithCodemods()) {
           for (const e of runCodemod({ html, file: 'x.html', actRuleId: rule }).edits) {
@@ -417,10 +417,10 @@ describe('properties that must hold for any input', () => {
     );
   });
 
-  it('applying one rule twice is the same as applying it once', () => {
+  it('applying one rule twice is the same as applying it once', async () => {
     // Idempotence, which is the third question Verification asks. A codemod that keeps finding
     // work on its own output would run forever in a pre-commit hook.
-    fc.assert(
+    await fc.assert(
       fc.property(document, (html) => {
         for (const rule of rulesWithCodemods()) {
           const first = runCodemod({ html, file: 'x.html', actRuleId: rule }).edits;
@@ -440,10 +440,10 @@ describe('properties that must hold for any input', () => {
     );
   });
 
-  it('an edit never lengthens the document without adding content', () => {
+  it('an edit never lengthens the document without adding content', async () => {
     // A deletion that leaves the file longer, or a rename that changes its length by more than
     // the difference in the two names, means an offset is wrong.
-    fc.assert(
+    await fc.assert(
       fc.property(document, (html) => {
         for (const rule of rulesWithCodemods()) {
           const edits = runCodemod({ html, file: 'x.html', actRuleId: rule }).edits;
@@ -457,10 +457,10 @@ describe('properties that must hold for any input', () => {
     );
   });
 
-  it('applying edits leaves a document with the same elements in the same order', () => {
+  it('applying edits leaves a document with the same elements in the same order', async () => {
     // Nothing here should ever add, remove or reorder an element. Every codemod in this package
     // edits an attribute.
-    fc.assert(
+    await fc.assert(
       fc.property(document, (html) => {
         for (const rule of rulesWithCodemods()) {
           const edits = runCodemod({ html, file: 'x.html', actRuleId: rule }).edits;
