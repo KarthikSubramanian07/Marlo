@@ -273,7 +273,7 @@ const FORM_CONTROLS: ReadonlySet<string> = new Set(['button', 'input', 'select',
 function isDisabledControl(element: MarloElement): boolean {
   if (!FORM_CONTROLS.has(element.tag)) return false;
   if (hasAttr(element, 'disabled')) return true;
-  let below: MarloElement = element;
+  let below = element;
   for (const node of ancestors(element)) {
     if (node.tag === 'fieldset' && hasAttr(node, 'disabled')) {
       const legend = node.children.find((c) => c.tag === 'legend');

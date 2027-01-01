@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import type { Document as AlfaDocument } from '@siteimprove/alfa-dom';
 import type { ActRuleId, Capability, EngineId, EngineReport, Outcome } from '@trymarlo/schema';
 import type { RenderedPage } from '@trymarlo/render';
 import { withDomGlobals } from '@trymarlo/render';
@@ -100,16 +101,15 @@ async function auditWindow(handle: unknown, pageUrl: string): Promise<AlfaOutcom
     const rules = (await import('@siteimprove/alfa-rules')).default;
 
     const device = Device.standard();
-    const serialised = await Native.fromNode(Reflect.get(globalThis, 'document') as never);
+    // The argument is untyped here, so TypeScript resolves Native.fromNode to its first
+    // overload and calls the result a serialised element. The input was a document, so
+    // the output is a serialised document, and naming it that is what makes Node.from
+    // return the Document that Page.of wants. Asserted by the adapter test, which would
+    // throw on the Page construction if it were not.
+    const serialised: unknown = await Native.fromNode(Reflect.get(globalThis, 'document') as never);
     // Node.from, not Document.fromDocument. The latter returns a Trampoline and
     // fails later with "node.children is not a function".
-    //
-    // Node.from is typed as returning the union of every Alfa node type, and
-    // Page.of wants a Document. The cast is narrowing a runtime fact the types
-    // cannot express: the input to Native.fromNode was a document, so the output
-    // is a document. Asserted by the adapter test, which would throw on the Page
-    // construction if it were not.
-    const document = Node.from(serialised, device) as never;
+    const document = Node.from(serialised as AlfaDocument.JSON, device);
 
     const url = URL.parse(pageUrl).getUnsafe();
     const alfaPage = Page.of(Request.of('GET', url), Response.of(url, 200), document, device);
