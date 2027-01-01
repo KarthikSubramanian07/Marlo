@@ -43,6 +43,12 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: 'html_codesniffer'
         update-types: ['version-update:semver-major']
+      # wrangler 4.173.0 needs Node 22.19 and this repository supports 22.13.0, so every
+      # later version fails to install in CI. 4.172.1 is the last that fits. This also
+      # silences security updates for those versions, so delete it when the Node floor
+      # moves to 22.19 or later.
+      - dependency-name: 'wrangler'
+        versions: ['>=4.173.0']
 
   - package-ecosystem: github-actions
     directory: '/'

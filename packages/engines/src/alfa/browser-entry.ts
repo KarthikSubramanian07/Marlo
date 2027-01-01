@@ -1,5 +1,5 @@
 import { Native } from '@siteimprove/alfa-dom/native';
-import { Node } from '@siteimprove/alfa-dom';
+import { Node, type Document as AlfaDocument } from '@siteimprove/alfa-dom';
 import { Page } from '@siteimprove/alfa-web';
 import { Request, Response } from '@siteimprove/alfa-http';
 import { Device } from '@siteimprove/alfa-device';
@@ -39,11 +39,12 @@ export async function audit(pageUrl: string): Promise<AlfaOutcomeRecord[]> {
   }
 
   const device = Device.standard();
-  const serialised = await Native.fromNode(document as never);
+  // The input was a document, so the output is a serialised one. The types cannot say so,
+  // because an untyped argument resolves Native.fromNode to its element overload.
+  const serialised: unknown = await Native.fromNode(document as never);
   // Node.from, not Document.fromDocument. The latter returns a Trampoline and fails
-  // later with "node.children is not a function". The cast narrows a runtime fact the
-  // types cannot express: the input was a document, so the output is one.
-  const alfaDocument = Node.from(serialised, device) as never;
+  // later with "node.children is not a function".
+  const alfaDocument = Node.from(serialised as AlfaDocument.JSON, device);
 
   const url = URL.parse(pageUrl).getUnsafe();
   const page = Page.of(Request.of('GET', url), Response.of(url, 200), alfaDocument, device);
