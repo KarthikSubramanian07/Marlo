@@ -401,6 +401,11 @@ describe('the playground page fetch', () => {
     'file:///etc/passwd',
     'https://trymarlo.pages.dev/',
     'https://intranet/',
+    'https://intranet./',
+    'https://localhost./',
+    'https://printer.local./',
+    'https://metadata.google.internal./',
+    'https://trymarlo.pages.dev./',
   ])('refuses %s without fetching it', async (target) => {
     let fetched = false;
     const w = make(async () => {
@@ -421,6 +426,23 @@ describe('the playground page fetch', () => {
     const response = await call(w, 'https://example.com/');
     expect(response.status).toBe(502);
     expect((await response.json()).code).toBe('REDIRECT_REFUSED');
+  });
+
+  it('reports a redirect to something that is not an address, rather than throwing', async () => {
+    const w = make(
+      async () => new Response(null, { status: 302, headers: { Location: 'http://[broken' } }),
+    );
+    const response = await call(w, 'https://example.com/');
+    expect(response.status).toBe(502);
+    expect((await response.json()).code).toBe('REDIRECT_REFUSED');
+  });
+
+  it('still fetches a public name written with its final dot', async () => {
+    const response = await call(
+      make(async () => html()),
+      'https://example.com./',
+    );
+    expect(response.status).toBe(200);
   });
 
   it('follows a public redirect and reports where it landed', async () => {

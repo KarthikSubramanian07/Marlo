@@ -20,6 +20,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- The playground's page fetch answers a redirect to something that is not an address with its own refusal instead of a server error, and its address rules now see through a final dot, so `localhost.` is refused like `localhost`.
 - One bad line no longer stops the MCP server. A line holding `null` ended the process, and a notification Marlo does not know was answered with an error that had no id. Valid JSON that is not a request now gets the "invalid request" error, and a message with no id is never answered.
 - `marlo fix` refuses a file that is not UTF-8. It read every file as UTF-8 and wrote it back, which replaced each byte it could not read, so a windows-1252 page lost every accented letter. All files are now read before any is written.
 - The command line refuses what it does not act on, with exit code 2. A misspelled option, a rule id Marlo does not implement, `--rule=<id>` and `--renderer=browser` were all ignored without a word, so a scan could evaluate nothing and exit 0, or run with a different renderer from the one typed. Both spellings of an option with a value now work.

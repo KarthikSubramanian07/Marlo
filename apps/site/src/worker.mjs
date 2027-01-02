@@ -119,7 +119,8 @@ export function fetchableUrl(raw, ownHost) {
   }
   if (url.username || url.password) return { error: 'Addresses with credentials are refused.' };
   if (url.port !== '') return { error: 'Only the default ports are fetched.' };
-  const host = url.hostname.toLowerCase();
+  // `localhost.` is localhost: a final dot only says the name is complete.
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '');
   const local =
     host === 'localhost' ||
     ['.localhost', '.local', '.internal', '.home.arpa', '.lan'].some((s) => host.endsWith(s));
@@ -403,7 +404,9 @@ export function createSiteWorker({ origin, pages, api, tryCsp, outbound = (...a)
         const next =
           location === null
             ? { error: 'A redirect without a destination.' }
-            : fetchableUrl(new URL(location, current).href, ownHost);
+            : !URL.canParse(location, current)
+              ? { error: 'The destination is not a web address.' }
+              : fetchableUrl(new URL(location, current).href, ownHost);
         if (next.error)
           return {
             retryable: false,
