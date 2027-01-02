@@ -83,6 +83,7 @@ function toRange(
 export function indexElements(html: string, file: string): readonly LocatedElement[] {
   const document = parse(html, { sourceCodeLocationInfo: true });
   const out: LocatedElement[] = [];
+  const seen = new Set<number>();
 
   const walk = (node: Node): void => {
     if (isElement(node)) {
@@ -91,7 +92,17 @@ export function indexElements(html: string, file: string): readonly LocatedEleme
       // source location. It cannot be edited because it was never written down, and pretending
       // otherwise is how an edit lands in the wrong place.
       const startTag = loc?.startTag;
-      if (loc !== undefined && loc !== null && startTag !== undefined) {
+      //
+      // A formatting element left open, `<p><a><div>`, is put back by the parser as a second
+      // element with the location of the first. One start tag was written, so it is listed once:
+      // listed twice, every edit to it was made twice.
+      if (
+        loc !== undefined &&
+        loc !== null &&
+        startTag !== undefined &&
+        !seen.has(startTag.startOffset)
+      ) {
+        seen.add(startTag.startOffset);
         // Attribute ranges hang off the element location rather than off the start tag
         // location, which are different types in parse5 even though both carry them at
         // runtime. Reading the typed one keeps this honest.
