@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalibrationTable } from '@trymarlo/schema';
 import { CalibrationTable as CalibrationTableSchema } from '@trymarlo/schema';
 import { TOOLS, callTool, refusedTools } from './server.js';
-import { handle } from './transport.js';
+import { handle, handleLine } from './transport.js';
 
 /**
  * The tests that matter here are the refusals.
@@ -228,7 +228,7 @@ describe('what the tools return', () => {
 });
 
 describe('the transport', () => {
-  const drive = async (request: Record<string, unknown>): Promise<string> => {
+  const captured = async (run: () => Promise<void>): Promise<string> => {
     const written: string[] = [];
     const original = process.stdout.write.bind(process.stdout);
     process.stdout.write = (chunk: string) => {
@@ -236,12 +236,17 @@ describe('the transport', () => {
       return true;
     };
     try {
-      await handle(request as unknown as Parameters<typeof handle>[0], options);
+      await run();
     } finally {
       process.stdout.write = original;
     }
     return written.join('');
   };
+
+  const drive = async (request: Record<string, unknown>): Promise<string> =>
+    await captured(async () => {
+      await handle(request as unknown as Parameters<typeof handle>[0], options);
+    });
 
   it('lists the tools', async () => {
     const raw = await drive({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
@@ -255,7 +260,48 @@ describe('the transport', () => {
   });
 
   it('says nothing at all to a notification', async () => {
-    expect(await drive({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBe('');
+    for (const method of [
+      'notifications/initialized',
+      'notifications/cancelled',
+      'notifications/unheard-of',
+      'tools/list',
+    ]) {
+      expect(await drive({ jsonrpc: '2.0', method }), method).toBe('');
+    }
+  });
+
+  it('answers a line that is JSON and not a request, and stays up for the next one', async () => {
+    // `null` ended the process: reading its method threw, and so did the handler that was
+    // meant to report it, which read its id.
+    for (const line of [
+      'null',
+      '7',
+      '"ping"',
+      '[]',
+      '{}',
+      '{"id":1}',
+      '{"method":"ping","id":{}}',
+    ]) {
+      const raw = await captured(async () => {
+        await handleLine(line, options);
+        await handleLine('{"jsonrpc":"2.0","id":9,"method":"ping"}', options);
+      });
+      const [refusal, pong] = raw
+        .trimEnd()
+        .split('\n')
+        .map((reply) => JSON.parse(reply) as { id: unknown; error?: { code: number } });
+      expect(refusal?.error?.code, line).toBe(-32600);
+      expect(refusal?.id, line).toBeNull();
+      expect(pong?.id, line).toBe(9);
+    }
+  });
+
+  it('answers a line that is not JSON with a parse error, and a blank one with nothing', async () => {
+    const raw = await captured(async () => {
+      await handleLine('  ', options);
+      await handleLine('{', options);
+    });
+    expect(JSON.parse(raw)).toMatchObject({ id: null, error: { code: -32700 } });
   });
 
   it('returns a method-not-found error rather than closing the connection', async () => {
