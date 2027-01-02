@@ -415,6 +415,38 @@ describe('the marlo command', () => {
     expect(readFileSync(file, 'utf8')).not.toContain('!important');
   }, 90_000);
 
+  it('fixes one rule on two elements', () => {
+    // Two findings, and the codemod fixes the whole file for each of them. This threw "two
+    // edits touch the same bytes" and wrote nothing.
+    if (!built) return;
+    const dir = mkdtempSync(join(tmpdir(), 'marlo-fix-two-'));
+    const file = join(dir, 'two.html');
+    const paragraph = (text: string): string =>
+      `<p style='font-family: "Inter"; line-height: 1em !important; max-width: 200px'>${text}</p>`;
+    const text = 'The toy brought back fond memories of being lost in the rain forest.';
+    const page = (body: string): string =>
+      `<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`;
+    writeFileSync(file, page(paragraph(text) + paragraph(text)), 'utf8');
+
+    const { code, out, err } = run(['fix', file, '--rule', '78fd32', '--write']);
+    expect(err).toBe('');
+    expect(code).toBe(EXIT_CODES.findings);
+    expect(out).toContain('2 verified');
+    const fixed = paragraph(text).replace(' !important', '');
+    expect(readFileSync(file, 'utf8')).toBe(page(fixed + fixed));
+  }, 90_000);
+
+  it.each([['--rule', 'zzzzzz'], ['--rule=zzzzzz'], ['--renderer=chrome'], ['--fail-on-skiped']])(
+    'exits 2 on %s rather than scanning without it',
+    (...extra) => {
+      if (!built) return;
+      const { code, out, err } = run(['scan', 'apps/demo/clean.html', ...extra]);
+      expect(code).toBe(EXIT_CODES.usage);
+      expect(err).toContain('marlo --help');
+      expect(out).toBe('');
+    },
+  );
+
   it('refuses to apply a mechanical fix for a rule measured below the threshold', () => {
     if (!built) return;
     const dir = mkdtempSync(join(tmpdir(), 'marlo-fix-'));

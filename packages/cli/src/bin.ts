@@ -9,6 +9,7 @@ import { peerEngines } from '@trymarlo/engines';
 import { MarloEngine } from '@trymarlo/calibrate';
 import { renderSarif, renderTerminal, shouldUseColour } from '@trymarlo/report';
 import { repairFinding, repairedText } from '@trymarlo/repair';
+import { UsageError, parseCommandLine } from './args.js';
 import { exitCodeFor, newRunId, scan } from './pipeline.js';
 import {
   calibrationTableFor,
@@ -91,7 +92,7 @@ OPTIONS
 EXIT CODES
   0  nothing found in the rules that were evaluated
   1  findings
-  2  Marlo could not run: bad arguments, unreadable file
+  2  Marlo could not run: bad arguments, an unknown option or rule id, an unreadable file
   3  incomplete: a rule crashed, or was skipped and you asked to fail on that
 
 FIX
@@ -110,24 +111,9 @@ NOT YET
   Coverage, accuracy per rule, and which engine reports what: calibration/README.md.
 `;
 
-/**
- * Reports a usage error and stops.
- *
- * Writes to stderr and sets the exit code rather than calling process.exit, for the same
- * reason `finish` exists: an immediate exit can drop a queued write.
- */
+/** Stops with a usage error. Thrown rather than exited, so a queued write is never dropped. */
 function fail(message: string): never {
-  console.error(`marlo: ${message}\n\nTry \`marlo --help\`.`);
-  process.exitCode = EXIT_CODES.usage;
   throw new UsageError(message);
-}
-
-/** Thrown by `fail` so main can unwind without process.exit. */
-class UsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UsageError';
-  }
 }
 
 const argv = process.argv.slice(2);
@@ -141,12 +127,13 @@ if (argv.length === 0 || argv.includes('-h') || argv.includes('--help')) {
   try {
     await main();
   } catch (error) {
-    // A usage error has already reported itself and set the exit code. Anything else is a
-    // bug, and a bug should print its message rather than a stack nobody reads.
-    if (!(error instanceof UsageError)) {
-      console.error(`marlo: ${error instanceof Error ? error.message : String(error)}`);
-      process.exitCode = EXIT_CODES.usage;
-    }
+    // Its message rather than a stack nobody reads, and a pointer to the help when the
+    // command line was the problem.
+    console.error(
+      `marlo: ${error instanceof Error ? error.message : String(error)}` +
+        (error instanceof UsageError ? '\n\nTry `marlo --help`.' : ''),
+    );
+    finish(EXIT_CODES.usage);
   }
 }
 
@@ -179,47 +166,13 @@ function loadTable(renderer: ScanRenderer = 'static'): {
   }
 }
 
-/** The renderer named on the command line, or the default. Refuses anything else. */
-function rendererFromArgs(): ScanRenderer {
-  const index = argv.indexOf('--renderer');
-  if (index === -1) return 'static';
-  const which = argv[index + 1];
-  if (which === 'browser' || which === 'static') return which;
-  fail(`unknown renderer "${which ?? ''}". Use static or browser.`);
-}
-
 function makeRenderer(id: ScanRenderer): Renderer {
   return id === 'browser' ? new BrowserRenderer() : new StaticRenderer();
 }
 
 async function main(): Promise<void> {
-  const verb = argv[0] ?? '';
-  const flags = new Set(argv.filter((a) => a.startsWith('--')));
-
-  /*
-   * Flags that consume the next argument. Their values are not files, and the first version of
-   * this treated them as files: `marlo scan page.html --renderer static` tried to open a file
-   * named `static` and failed with ENOENT on a path nobody had typed.
-   *
-   * Found by writing the GitHub Action, which passes `--renderer` on every invocation. Nothing
-   * in the CLI's own tests passed a value to a flag.
-   */
-  const VALUE_FLAGS = new Set(['--renderer', '--rule']);
-
-  const files: string[] = [];
-  const rules: string[] = [];
-  for (let i = 1; i < argv.length; i += 1) {
-    const arg = argv[i] ?? '';
-    if (VALUE_FLAGS.has(arg)) {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith('-')) fail(`${arg} needs a value`);
-      if (arg === '--rule') rules.push(value);
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('-')) continue;
-    files.push(arg);
-  }
+  const options = parseCommandLine(argv);
+  const { verb, operands, rules } = options;
 
   switch (verb) {
     case 'coverage': {
@@ -250,7 +203,7 @@ async function main(): Promise<void> {
     }
 
     case 'explain': {
-      const actRuleId = files[0] ?? rules[0];
+      const actRuleId = operands[0] ?? rules[0];
       if (actRuleId === undefined) fail('explain needs an ACT rule id, for example b5c3f8');
       const { table } = loadTable();
       const entries = table.entries.filter(
@@ -287,15 +240,15 @@ async function main(): Promise<void> {
     }
 
     case 'scan': {
-      if (files.length === 0) fail('scan needs at least one file');
-      const rendererId = rendererFromArgs();
+      if (operands.length === 0) fail('scan needs at least one file');
+      const rendererId = options.renderer;
       const { table, choice } = loadTable(rendererId);
 
       const renderer = makeRenderer(rendererId);
       let report;
       try {
         report = await scan({
-          targets: files.map((f) => ({ label: f, path: resolve(process.cwd(), f) })),
+          targets: operands.map((f) => ({ label: f, path: resolve(process.cwd(), f) })),
           renderer,
           table,
           marloVersion: version(),
@@ -311,14 +264,12 @@ async function main(): Promise<void> {
         await renderer.dispose();
       }
 
-      if (flags.has('--json')) {
+      if (options.json) {
         console.log(JSON.stringify(report, null, 2));
-      } else if (flags.has('--sarif')) {
+      } else if (options.sarif) {
         console.log(renderSarif(report));
       } else {
-        const colour = flags.has('--no-color')
-          ? false
-          : shouldUseColour(process.env, process.stdout.isTTY);
+        const colour = options.noColor ? false : shouldUseColour(process.env, process.stdout.isTTY);
         console.log(renderTerminal(report, { colour }));
         // Which table the confidence figures above came from, on the browser path only.
         // Printed here rather than inside renderTerminal, because the report itself does
@@ -328,16 +279,15 @@ async function main(): Promise<void> {
         if (rendererId === 'browser') console.log(describeTableChoice(choice));
       }
 
-      finish(exitCodeFor(report, flags.has('--fail-on-skipped')));
+      finish(exitCodeFor(report, options.failOnSkipped));
       return;
     }
 
     case 'fix': {
-      if (files.length === 0) fail('fix needs at least one file');
+      if (operands.length === 0) fail('fix needs at least one file');
       const { table } = loadTable();
       const renderer = new StaticRenderer();
-      const write = flags.has('--write');
-      const json = flags.has('--json');
+      const { write, json } = options;
       // In JSON mode stdout is the payload and nothing else may reach it.
       const say = json
         ? (): void => undefined
@@ -351,7 +301,7 @@ async function main(): Promise<void> {
       let flagged = 0;
 
       try {
-        for (const file of files) {
+        for (const file of operands) {
           const path = resolve(process.cwd(), file);
           const html = readFileSync(path, 'utf8');
           const report = await scan({
@@ -363,7 +313,7 @@ async function main(): Promise<void> {
           });
           firstScan ??= report;
 
-          const evaluate = async (
+          const evaluateOnce = async (
             source: string,
             only: readonly ActRuleId[],
           ): Promise<readonly EngineReport[]> => {
@@ -374,6 +324,16 @@ async function main(): Promise<void> {
             } finally {
               await page.close();
             }
+          };
+
+          // Verifying a fix runs every engine over the page before the edit and after it. The
+          // findings of one rule share both pages, so each is evaluated once.
+          const evaluated = new Map<string, Promise<readonly EngineReport[]>>();
+          const evaluate: typeof evaluateOnce = (source, only) => {
+            const key = JSON.stringify([source, only]);
+            const known = evaluated.get(key) ?? evaluateOnce(source, only);
+            evaluated.set(key, known);
+            return known;
           };
 
           const repairs: Repair[] = [];
