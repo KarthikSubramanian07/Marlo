@@ -37,8 +37,26 @@ function err(id: Request['id'], code: number, message: string): void {
   reply({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 }
 
+/**
+ * A parsed line that is one request or one notification. Anything else a client can send is
+ * valid JSON and not a message: `null`, a number, a batch, an object with no method.
+ */
+function isRequest(value: unknown): value is Request {
+  if (typeof value !== 'object' || value === null) return false;
+  const id: unknown = Reflect.get(value, 'id');
+  return (
+    typeof Reflect.get(value, 'method') === 'string' &&
+    (id === undefined || id === null || typeof id === 'string' || typeof id === 'number')
+  );
+}
+
 /** Handles one parsed request. Exported so the tests can drive it without a pipe. */
 export async function handle(request: Request, options: CallOptions): Promise<void> {
+  // No id makes it a notification, and JSON-RPC allows no reply to one, an error included: a
+  // client matches replies to requests by id and has nothing to match this to. None of the
+  // notifications a client sends asks anything of this server.
+  if (request.id === undefined) return;
+
   switch (request.method) {
     case 'initialize':
       ok(request.id, {
@@ -53,10 +71,6 @@ export async function handle(request: Request, options: CallOptions): Promise<vo
           'request a person approves. Before relaying a clean result to a person, call ' +
           'marlo_coverage and say what was not checked.',
       });
-      return;
-
-    // A notification, so it has no id and takes no reply.
-    case 'notifications/initialized':
       return;
 
     case 'tools/list':
@@ -88,24 +102,31 @@ export async function handle(request: Request, options: CallOptions): Promise<vo
   }
 }
 
+/** Handles one line of input. Never throws, because a throw here ends the session. */
+export async function handleLine(line: string, options: CallOptions): Promise<void> {
+  if (line.trim() === '') return;
+  let message: unknown;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    err(null, -32700, 'parse error');
+    return;
+  }
+  if (!isRequest(message)) {
+    err(null, -32600, 'not a request: send one JSON-RPC object with a method per line');
+    return;
+  }
+  try {
+    await handle(message, options);
+  } catch (error) {
+    // A thrown tool is a bug in Marlo, and the client is entitled to the message rather
+    // than a dropped connection.
+    err(message.id, -32603, error instanceof Error ? error.message : String(error));
+  }
+}
+
 /** Reads newline-delimited JSON-RPC from stdin until it closes. */
 export async function serve(options: CallOptions): Promise<void> {
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (line.trim() === '') continue;
-    let request: Request;
-    try {
-      request = JSON.parse(line) as Request;
-    } catch {
-      err(null, -32700, 'parse error');
-      continue;
-    }
-    try {
-      await handle(request, options);
-    } catch (error) {
-      // A thrown tool is a bug in Marlo, and the client is entitled to the message rather
-      // than a dropped connection.
-      err(request.id, -32603, error instanceof Error ? error.message : String(error));
-    }
-  }
+  for await (const line of lines) await handleLine(line, options);
 }
