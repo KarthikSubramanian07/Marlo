@@ -103,7 +103,7 @@ node packages/cli/dist/bin.js scan file.html --json
 node packages/cli/dist/bin.js coverage
 node packages/cli/dist/bin.js explain ACT_RULE_ID</code></pre>
           <p>The scan writes its machine-readable report to standard output. Exit code <code>0</code> means no findings among evaluated rules, <code>1</code> means findings, <code>2</code> means a usage or input error, and <code>3</code> means incomplete evaluation when an error occurs or skipped rules are treated as failures. Add <code>--fail-on-skipped</code> when incomplete coverage must fail your check.</p>
-          <p>The default static renderer does not evaluate layout-dependent rules. The optional browser renderer provides additional capabilities; consult the repository setup instructions before using <code>--renderer browser</code>. The default renderer executes inline scripts in the input, so scan trusted files you own. No hosted scan endpoint is provided.</p>`,
+          <p>The default static renderer does not evaluate layout-dependent rules. The optional browser renderer provides additional capabilities; consult the repository setup instructions before using <code>--renderer browser</code>. The default renderer does not run scripts in the input, so a page that builds itself with JavaScript is scanned as written. The browser renderer runs them, so scan trusted files you own. No hosted scan endpoint is provided.</p>`,
         ],
         [
           'MCP quickstart',
@@ -165,7 +165,7 @@ node packages/cli/dist/bin.js explain ACT_RULE_ID</code></pre>
         ],
         [
           'Local files and public reports',
-          `<p>The local CLI reads the HTML files you select and writes reports in your environment. Running a local scan is separate from visiting this website or requesting metadata. The default renderer executes inline scripts, so use trusted input and review the repository documentation before selecting optional integrations or renderers.</p>
+          `<p>The local CLI reads the HTML files you select and writes reports in your environment. Running a local scan is separate from visiting this website or requesting metadata. The default renderer does not run scripts in the input and the browser renderer does, so use trusted input and review the repository documentation before selecting optional integrations or renderers.</p>
           <p>The <a href="${repo}/issues">issue tracker</a> is public and operated separately from this website. Information you post there can be read by other visitors. Remove credentials, personal information, and private source before sharing a reproduction. For questions about this page, use the reporting guidance on <a href="/contact/">Contact Marlo</a>.</p>`,
         ],
       ],

@@ -1591,16 +1591,14 @@ pages.push({
               <p class="row__body">
                 The Node renderer shipped, in a first draft, with an option to disable script
                 execution and a confident comment about not evaluating untrusted markup
-                in-process. The option did not work. happy-dom runs inline scripts under every
-                combination of its own switches, and its DOM parser runs them too, which the
-                HTML specification says it must not.
+                in-process. It was removed when a test showed page script running whatever the
+                option said, and this page reported that.
               </p>
               <p class="row__body">
-                An option named "do not run scripts" that runs scripts is worse than no option,
-                because somebody would rely on it. It was removed. There is now a test asserting
-                the real behaviour, so if a working switch ever appears the test fails and a
-                human revisits the documentation, instead of the documentation going quietly
-                stale.
+                The test could not fail. It looked for a word the script would write, anywhere in
+                the page, and found it in the source of the script. Page script does not run in
+                the Node renderer. The test now reads the element the script would
+                have changed, and the setting is written out instead of assumed.
               </p>
             </div>
             <div class="row">

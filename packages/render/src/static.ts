@@ -20,40 +20,32 @@ import { DEFAULT_URL, validateRequest } from './renderer.js';
  * guessing, the capability set omits both, and every rule that needs them reports
  * `unsupported`.
  *
- * IT DOES EXECUTE INLINE PAGE SCRIPT, AND THAT IS NOT A CHOICE.
+ * IT DOES NOT RUN THE PAGE'S SCRIPT.
  *
- * This began as a `runScripts` option defaulting to false, with a comment about not
- * evaluating untrusted markup in the same process as the repair layer. The option
- * did not work. happy-dom 20 exposes `disableJavaScriptEvaluation` and
- * `enableJavaScriptEvaluation`, and inline scripts written through `document.write`
- * run under every combination of them. `DOMParser.parseFromString` executes them
- * too, which the HTML specification says it must not.
+ * happy-dom runs no inline script, event handler or external file unless
+ * `enableJavaScriptEvaluation` is set, and it is set to false below rather than left to
+ * the default. So a page that builds itself in the browser is scanned as the markup that
+ * was written, and what its script would have added is not seen. That is what the browser
+ * renderer is for.
  *
- * So the option was removed rather than shipped. An option named `runScripts: false`
- * that runs scripts is worse than no option, because a caller would rely on it.
- * `script` is therefore declared as a genuine capability, and the limitation is
- * recorded in HONESTY.md and in SECURITY.md's data flow section rather than papered
- * over.
+ * This comment used to say the opposite, and so did HONESTY.md, on the strength of a test
+ * that looked for a word the script's own source contains. HONESTY.md entry 1.
  *
- * Why it is acceptable, stated so a reader can disagree with the reasoning rather
- * than only with the conclusion. Marlo's surfaces scan code the caller already owns:
- * the CLI reads their files, the MCP server receives source an agent just wrote, the
- * Action reads their own checkout. That script is going to run in their browser
- * regardless. Marlo also performs no network fetches, so no external script is ever
- * pulled in. The genuinely hostile case is scanning a URL somebody else controls, and
- * Marlo deliberately does not offer that: there is no hosted scanner, for this reason
- * and for the cost reason in DECISIONS.md D-007. Untrusted content belongs on the
- * browser renderer, inside Chromium's sandbox.
+ * `script` is still among the declared capabilities, which overstates this renderer. No
+ * rule requires it, so nothing is evaluated that should not be, but the declaration is
+ * printed in every report and taking it out changes all of them.
  *
- * A parse-only mode is real work and is filed as such rather than faked here.
+ * Not a sandbox. Each engine is evaluated in the window this builds, in this process, and
+ * there is no hosted scanner that would point it at pages a stranger controls
+ * (DECISIONS.md D-007).
  */
 
 export interface StaticRendererOptions {
   /**
    * Milliseconds to wait for happy-dom's task queue before giving up on it.
    *
-   * Bounded because a page with a repeating timer would otherwise hold the run open,
-   * and a scan that hangs is worse than one that reports late.
+   * Bounded because nothing promises that the queue empties, and a scan that hangs is
+   * worse than one that reports late.
    */
   readonly settleTimeoutMs?: number;
 }
@@ -97,6 +89,7 @@ export class StaticRenderer implements Renderer {
         // fetches a stylesheet would otherwise make findings depend on whether a
         // CDN was reachable.
         disableJavaScriptFileLoading: true,
+        enableJavaScriptEvaluation: false,
         enableCSSFileLoading: false,
         enableImageFileLoading: false,
         enableIframePageLoading: false,
@@ -106,11 +99,9 @@ export class StaticRenderer implements Renderer {
         // duplicate-attribute rules depend on the parser keeping what it was given.
         errorCapture: BrowserErrorCaptureEnum.tryAndCatch,
 
-        // happy-dom warns on every construction that this is an insecure JavaScript
-        // environment. It is right, and the limitation is documented in HONESTY.md
-        // and SECURITY.md. A library that writes to stderr on every call is noise
-        // that teaches callers to ignore stderr, so the warning is suppressed here
-        // and stated where a reader will actually read it.
+        // happy-dom warns that it is an insecure JavaScript environment. A library that
+        // writes to stderr on every call is noise that teaches callers to ignore stderr,
+        // so the warning is suppressed here and stated at the top of this file.
         suppressInsecureJavaScriptEnvironmentWarning: true,
       },
     });
@@ -118,9 +109,8 @@ export class StaticRenderer implements Renderer {
     this.open.add(window);
     window.document.write(html);
 
-    // Waits for happy-dom's task queue: parsing, inline scripts if enabled, and
-    // microtasks. Bounded, because a page with a repeating timer would otherwise
-    // hold the run open and a scan that hangs is worse than one that reports late.
+    // Waits for happy-dom's task queue: parsing and microtasks. Bounded, because a scan
+    // that hangs is worse than one that reports late.
     await Promise.race([
       window.happyDOM.waitUntilComplete(),
       new Promise<void>((resolve) => {
