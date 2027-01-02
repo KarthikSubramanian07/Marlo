@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { ActRuleId, CalibrationTable, Edit, Finding } from '@trymarlo/schema';
+import type {
+  ActRuleId,
+  CalibrationTable,
+  Edit,
+  EngineReport,
+  Finding,
+  RuleResult,
+} from '@trymarlo/schema';
 import { CalibrationTable as CalibrationTableSchema } from '@trymarlo/schema';
 import { StaticRenderer } from '@trymarlo/render';
 import { peerEngines } from '@trymarlo/engines';
@@ -601,6 +608,90 @@ describe('the verification loop', () => {
     expect(repair.verification.enginesRun.length).toBeGreaterThan(0);
     expect(applyEdits(html, repair.edits)).not.toContain('!important');
   }, 60_000);
+
+  /**
+   * An evaluator that answers only for the rules it is asked about, the way every engine does.
+   * `after` is what an engine says about a rule once the edit is in; before it, axe-core fails
+   * the target and passes everything else.
+   */
+  const scripted = (after: {
+    readonly engine: EngineReport['engine'];
+    readonly actRuleId: ActRuleId;
+    readonly failures: number | 'error';
+  }) => {
+    const source =
+      '<!doctype html><html lang="en"><body><p style="line-height: 1em !important">x</p></body></html>';
+    const evaluate = (html: string, rules: readonly ActRuleId[]) =>
+      Promise.resolve(
+        (['marlo', 'axe-core'] as const).map((engine): EngineReport => ({
+          engine,
+          engineVersion: '1.0.0',
+          renderer: 'static',
+          notRequested: [],
+          durationMs: 0,
+          results: rules.map((actRuleId): RuleResult => {
+            const edited = html !== source;
+            const scriptedHere =
+              edited && engine === after.engine && actRuleId === after.actRuleId
+                ? after.failures
+                : null;
+            // 3ea0c8 fails on one element before the edit, so a second failure is visible.
+            const failures =
+              scriptedHere ??
+              (actRuleId === '3ea0c8' || (actRuleId === '78fd32' && !edited) ? 1 : 0);
+            const crashed = failures === 'error';
+            return {
+              actRuleId,
+              engine,
+              status: crashed ? 'error' : 'ok',
+              verdicts: crashed
+                ? []
+                : Array.from({ length: Math.max(1, failures) }, () => ({
+                    ...finding().verdict,
+                    engine,
+                    actRuleId,
+                    outcome: failures > 0 ? ('failed' as const) : ('passed' as const),
+                  })),
+              error: crashed ? 'threw' : null,
+              missingCapabilities: [],
+              durationMs: 0,
+            };
+          }),
+        })),
+      );
+    return repairFinding(finding({ actRuleId: '78fd32', reportedBy: 'marlo' }), {
+      ...context(source),
+      evaluate,
+    });
+  };
+
+  it('verifies a fix when nothing else changed', async () => {
+    // The control for the three below: the same evaluator, with nothing going wrong.
+    const repair = await scripted({ engine: 'marlo', actRuleId: '46ca7f', failures: 0 });
+    expect(repair.kind).toBe('fixed');
+  });
+
+  it.each([
+    ['a rule that passed now fails, in an engine that did not report the finding', '46ca7f', 1],
+    ['a rule that already failed now fails on one more element', '3ea0c8', 2],
+    ['an engine that answered before the edit crashes after it', '46ca7f', 'error'],
+  ] as const)('flags a fix when %s', async (_, actRuleId, failures) => {
+    const repair = await scripted({ engine: 'axe-core', actRuleId, failures });
+    expect(repair.kind).toBe('flagged');
+    if (repair.kind !== 'flagged') return;
+    expect(repair.reason).toBe('verification-failed');
+    expect(repair.failedVerification?.targetClosed).toBe(true);
+    expect(repair.failedVerification?.noNewViolations).toBe(false);
+    expect(repair.failedVerification?.regressions).toEqual([
+      {
+        actRuleId,
+        engine: 'axe-core',
+        before: actRuleId === '3ea0c8' ? 'failed' : 'passed',
+        after: failures === 'error' ? 'cantTell' : 'failed',
+      },
+    ]);
+    expect(repair.explanation).toContain(`${actRuleId} (axe-core)`);
+  });
 
   it('flags rather than fixes when the engine measured below the threshold', async () => {
     // The gate biting on a mechanically correct fix. Marlo generated the edit, attached it,
