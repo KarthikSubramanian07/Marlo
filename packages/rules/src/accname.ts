@@ -1,5 +1,12 @@
 import type { MarloDocument, MarloElement } from './dom.js';
-import { ancestors, attr, isHiddenFromAssistiveTech, normalise, walk } from './dom.js';
+import {
+  ancestors,
+  attr,
+  elementsById,
+  isHiddenFromAssistiveTech,
+  normalise,
+  walk,
+} from './dom.js';
 
 /**
  * Accessible name computation, for the subset of HTML-AAM the implemented rules need.
@@ -45,10 +52,7 @@ export interface AccessibleName {
 const NONE: AccessibleName = { name: '', confidence: 'certain', from: 'none', reason: null };
 
 function byId(document: MarloDocument, id: string): MarloElement | null {
-  for (const element of walk(document.root)) {
-    if (attr(element, 'id') === id) return element;
-  }
-  return null;
+  return elementsById(document).get(id)?.[0] ?? null;
 }
 
 /** Elements whose text is never rendered as content, though `textContent` includes it. */
