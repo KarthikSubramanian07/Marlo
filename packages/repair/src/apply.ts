@@ -15,6 +15,9 @@ import type { Edit } from '@trymarlo/schema';
  * rules disagree about the same construct, and the answer to that is a human, not a
  * last-writer-wins.
  *
+ * **The same edit twice is one edit.** A codemod fixes every element its rule fails on, so two
+ * findings for one rule carry identical edits. That is one rule agreeing with itself.
+ *
  * **Applied back to front.** Applying forwards invalidates every later offset, which is the
  * classic version of this bug and produces edits that land a few characters off.
  */
@@ -31,10 +34,21 @@ function ordered(edits: readonly Edit[]): readonly Edit[] {
   return [...edits].sort((a, b) => b.start - a.start || b.end - a.end);
 }
 
+/** The edits with exact repeats dropped. Two inserts are never repeats: both add something. */
+function distinct(edits: readonly Edit[]): readonly Edit[] {
+  const seen = new Map<string, Edit>();
+  edits.forEach((edit, index) => {
+    const { file, start, end, before, after, actRuleId } = edit;
+    const key = JSON.stringify([file, start, end, before, after, actRuleId]);
+    seen.set(start === end ? `${key} ${String(index)}` : key, edit);
+  });
+  return [...seen.values()];
+}
+
 /** Two edits touching the same bytes. A zero-width insert at the same point counts. */
 export function conflicts(edits: readonly Edit[]): readonly [Edit, Edit][] {
   const found: [Edit, Edit][] = [];
-  const byPosition = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
+  const byPosition = [...distinct(edits)].sort((a, b) => a.start - b.start || a.end - b.end);
   for (let i = 1; i < byPosition.length; i += 1) {
     const previous = byPosition[i - 1];
     const current = byPosition[i];
@@ -61,7 +75,7 @@ export function applyEdits(source: string, edits: readonly Edit[]): string {
   }
 
   let out = source;
-  for (const edit of ordered(edits)) {
+  for (const edit of ordered(distinct(edits))) {
     const actual = out.slice(edit.start, edit.end);
     if (actual !== edit.before) {
       throw new EditConflictError(

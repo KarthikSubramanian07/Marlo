@@ -151,6 +151,25 @@ describe('applying edits', () => {
     expect(conflicts(same)).toHaveLength(1);
   });
 
+  it('applies the same edit from two findings once', () => {
+    // One rule failing on two elements gives two findings, and the codemod fixes the whole
+    // file for each, so both carry both edits. `marlo fix` used to throw on exactly that.
+    const html =
+      '<p style="line-height: 1em !important">a</p><p style="line-height: 1em !important">b</p>';
+    const { edits } = runCodemod({ html, file: 'x.html', actRuleId: '78fd32' });
+    expect(edits).toHaveLength(2);
+    const twice = [...edits, ...edits];
+    expect(conflicts(twice)).toEqual([]);
+    expect(applyEdits(html, twice)).toBe(
+      '<p style="line-height: 1em">a</p><p style="line-height: 1em">b</p>',
+    );
+  });
+
+  it('still refuses two identical inserts, which would add two things', () => {
+    const insert = edit({ start: 1, end: 1, before: '', after: 'x' });
+    expect(conflicts([insert, insert])).toHaveLength(1);
+  });
+
   it('does not treat edits in different files as conflicting', () => {
     expect(
       conflicts([
