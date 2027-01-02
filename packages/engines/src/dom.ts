@@ -122,6 +122,11 @@ export function narrowHandle(handle: unknown, engine: string): PageHandle {
  * does not own. Injecting axe-core twice makes it throw; injecting a two megabyte bundle
  * twice merely wastes the time.
  *
+ * A page whose Content-Security-Policy refuses inline script refuses the script element this
+ * adds, and all four engines used to crash on it. `evaluate` is not subject to the policy, so
+ * the source goes in that way there. Turning the policy off instead would let the page's own
+ * blocked scripts run, and the scan would describe a page nobody is served.
+ *
  * The source is a function rather than a string so a bundle is only read off disk when
  * it is actually needed, which is what lets the unit suite exercise this path with a
  * fake page on a checkout that has never been built.
@@ -133,7 +138,19 @@ export async function ensureScript(
 ): Promise<void> {
   const present = await page.evaluate(`typeof globalThis[${JSON.stringify(globalName)}]`);
   if (present !== 'undefined') return;
-  await page.addScriptTag({ content: source() });
+  const content = source();
+  try {
+    await page.addScriptTag({ content });
+  } catch {
+    // A failure that was not the policy fails again here, with a message of its own. The
+    // bundles esbuild writes are strict, and a `var` in strict evaluated code stays inside it,
+    // so the global is assigned by name. The expression ends in `undefined` because an engine
+    // is full of functions and cannot make the trip back, and the line break is for a source
+    // that ends in a comment.
+    await page.evaluate(
+      `${content}\n;globalThis[${JSON.stringify(globalName)}] ??= ${globalName};undefined`,
+    );
+  }
 }
 
 /**

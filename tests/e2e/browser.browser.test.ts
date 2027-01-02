@@ -199,6 +199,36 @@ describe('the page with nothing wrong with it, through a real browser', () => {
   });
 });
 
+describe('a page with its own Content-Security-Policy', () => {
+  it('is scanned by every engine, with the policy still on', async () => {
+    // An engine goes in as an inline script element, which is what a policy like this one
+    // refuses. All four crashed, on exactly the sites that take security seriously.
+    const guarded = await scan({
+      targets: [
+        {
+          label: 'guarded.html',
+          html:
+            '<!doctype html><html lang="en"><head><meta http-equiv="Content-Security-Policy" ' +
+            `content="default-src 'none'; script-src 'self'"><title>Before</title></head>` +
+            '<body><main><h1>Order</h1><button></button></main>' +
+            `<script>document.querySelector('h1').remove()</script></body></html>`,
+        },
+      ],
+      renderer,
+      table,
+      marloVersion: '0.1.0',
+    });
+    const results = guarded.pages.flatMap((p) => p.results);
+    expect(results.filter((r) => r.status === 'error')).toEqual([]);
+    const failedBy = results
+      .filter((r) => r.actRuleId === '97a4e1' && r.verdicts.some((v) => v.outcome === 'failed'))
+      .map((r) => r.engine);
+    expect(failedBy).toEqual(expect.arrayContaining(['marlo', 'axe-core', 'alfa']));
+    // The policy still blocks the page's own inline script, as it does for its readers.
+    expect(JSON.stringify(results)).toContain('<h1>Order</h1>');
+  });
+});
+
 describe('the committed browser output', () => {
   it('matches the terminal golden file', () => {
     golden('checkout-terminal.txt', `${stabilise(renderTerminal(report, { colour: false }))}\n`);
