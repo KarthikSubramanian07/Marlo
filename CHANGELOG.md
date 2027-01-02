@@ -20,6 +20,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- The command line refuses what it does not act on, with exit code 2. A misspelled option, a rule id Marlo does not implement, `--rule=<id>` and `--renderer=browser` were all ignored without a word, so a scan could evaluate nothing and exit 0, or run with a different renderer from the one typed. Both spellings of an option with a value now work.
 - A failed commit no longer blocks a pull request for good. The branch, which is how the next run knows the content was already offered, was created before the commit, so one failed API call left an empty branch that every later run stopped at. The commit is now built first and the branch is created already pointing at it.
 - `marlo fix` no longer stops with "two edits touch the same bytes" when one rule fails on two elements. Both findings carry the same edits, and the same edit is now applied once, in the command line and in the pull request planner.
 - A fix no longer breaks the attribute it edits. Codemods put a parsed value back between guessed quotes, so a style holding `"Inter"` inside single quotes came back cut off at the first inner quote, and was reported as verified. One writer now keeps the author's quotes and bytes, removes only what the fix needs and escapes what has to be. A rename onto an attribute the element already has is declined.
