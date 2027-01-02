@@ -36,8 +36,11 @@ export interface RealHarnessOptions {
   }[];
   /** Marlo's implemented rules: the rules a rater judges, and so the adjudication cells. */
   readonly implementedRules: readonly ActRuleId[];
-  /** Routing from the ACT table, which is the routing Marlo ships. */
-  readonly routing: readonly RoutingDecision[];
+  /**
+   * Routing from the ACT table, which is the routing Marlo ships. A promise when that table is
+   * still being measured: no evaluation depends on it, only the arithmetic afterwards.
+   */
+  readonly routing: readonly RoutingDecision[] | Promise<readonly RoutingDecision[]>;
   readonly evaluate: (
     page: RealPage,
     engine: EngineId,
@@ -311,7 +314,7 @@ export async function runRealHarness(options: RealHarnessOptions): Promise<RealH
   // verdict that is not a failure. A routed engine that errored has no verdict, which
   // decideRule treats as cantTell, so a peer failure fires the invariant there too.
   const firingPages = new Set<string>();
-  const perRule = [...options.routing]
+  const perRule = [...(await options.routing)]
     .filter((decision) => rules.includes(decision.actRuleId))
     .sort((x, y) => x.actRuleId.localeCompare(y.actRuleId))
     .map((decision) => {
