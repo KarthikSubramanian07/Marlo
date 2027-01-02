@@ -21,6 +21,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- A fix is planned once for an element the HTML parser duplicates. `<p><a><div>` puts the open `a` back inside the `div` with the location of the first, so each edit to it was made twice and `marlo fix` refused them as a conflict.
 - The default renderer does not run page script, and the documentation now says so. It said the opposite, from a test that looked for a word the script's own source contains and so could not fail. The setting is written out, and the test reads the element the script would have changed. No result moves. [HONESTY.md](HONESTY.md#1-a-security-option-that-did-nothing) entry 1.
 - `marlo scan --renderer browser` works on a page with a strict Content-Security-Policy. Each engine was added as an inline script element, which is what such a policy refuses, and all four crashed. Where the element is refused the source is now evaluated in the page instead, with the policy left on.
 - SARIF results name the scanned file. The artifact address was the finding's selector, so a code scanning service was told about a file called `input#postcode`. The selector is where it belongs, in the logical location.

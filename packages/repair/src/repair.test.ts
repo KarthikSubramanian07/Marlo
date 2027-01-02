@@ -78,6 +78,18 @@ describe('source location', () => {
     expect(tags).not.toContain('tbody');
   });
 
+  it('lists a start tag once when the parser makes two elements of it', () => {
+    // Found by the length property below. The open `a` is rebuilt inside the `div`, so the tree
+    // holds two elements that were written once, and each was given the same edit.
+    const html =
+      '<!doctype html><html lang="en"><head><title>t</title></head><body>' +
+      '<p><a style="" style=""><div><input></body></html>';
+    expect(indexElements(html, 'x.html').filter((el) => el.tag === 'a')).toHaveLength(1);
+    const { edits } = runCodemod({ html, file: 'x.html', actRuleId: 'e6952f' });
+    expect(edits).toHaveLength(1);
+    expect(applyEdits(html, edits)).toBe(html.replace(' style="" style=""', ' style=""'));
+  });
+
   it('sees a duplicated attribute the DOM has already thrown away', () => {
     // Every parser drops the second occurrence, so no engine can see this. The bytes still can.
     const html = '<input name="a" name="b">';
