@@ -16,8 +16,8 @@ import type { PullRequestPlan } from './pull-request.js';
 /**
  * The opener is tested against the in-memory fake, and the REST client against a recorded
  * `fetch`. Between them: the first run opens one pull request, the second run over the same
- * state writes nothing, the boundary refuses what D-011 says it refuses, and the one call
- * that moves a ref never forces.
+ * state writes nothing, the boundary refuses what D-011 says it refuses, and no call moves a
+ * ref that exists.
  */
 
 const plan: PullRequestPlan = {
@@ -45,10 +45,11 @@ describe('the opener, against the fake', () => {
     if (result.kind !== 'opened') return;
     expect(result.pull.number).toBe(1);
     expect(github.state.writes).toEqual([
+      'commit 1 file(s)',
       'createBranch marlo/fix-0123456789ab',
-      'commit marlo/fix-0123456789ab 1 file(s)',
       'openPullRequest marlo/fix-0123456789ab -> main',
     ]);
+    expect(github.state.commits[0]?.parent).toBe('b'.repeat(40));
     // The default branch did not move, and the files landed on the new branch only.
     expect(github.state.branches.get('main')).toBe('b'.repeat(40));
     expect(github.state.files.get('marlo/fix-0123456789ab')).toEqual(plan.files);
@@ -92,6 +93,20 @@ describe('the opener, against the fake', () => {
     expect(result).toEqual({ kind: 'branch-exists', branch: plan.branch });
     expect(github.state.writes).toEqual([]);
     expect(github.state.pulls).toEqual([]);
+  });
+
+  it('leaves nothing behind when the commit fails, so the next run can open it', async () => {
+    // The branch is what tells the next run the content was offered. Created before the
+    // commit, one failed API call blocked this pull request for good.
+    const github = new InMemoryGitHub();
+    const commit = github.commitFiles.bind(github);
+    github.commitFiles = () =>
+      Promise.reject(new GitHubApiError(502, 'POST', '/git/blobs', 'Bad gateway'));
+    await expect(openPlannedPullRequest(github, plan)).rejects.toBeInstanceOf(GitHubApiError);
+    expect(await github.branchExists(plan.branch)).toBe(false);
+
+    github.commitFiles = commit;
+    expect((await openPlannedPullRequest(github, plan)).kind).toBe('opened');
   });
 
   it('uses the author the workflow supplied', async () => {
@@ -162,12 +177,7 @@ describe('the opener, against the fake', () => {
   it('is a fake that refuses the same things the real client refuses', async () => {
     const github = new InMemoryGitHub();
     await expect(github.createBranch('main', 'a'.repeat(40))).rejects.toBeInstanceOf(RefusedError);
-    await expect(github.commitFiles('marlo/', [], 'm', DEFAULT_COMMIT_AUTHOR)).rejects.toThrow(
-      RefusedError,
-    );
-    await expect(
-      github.commitFiles('marlo/missing', [], 'm', DEFAULT_COMMIT_AUTHOR),
-    ).rejects.toThrow(/does not exist/);
+    await expect(github.createBranch('marlo/', 'a'.repeat(40))).rejects.toThrow(RefusedError);
     await github.createBranch(plan.branch, 'a'.repeat(40));
     await expect(github.createBranch(plan.branch, 'a'.repeat(40))).rejects.toBeInstanceOf(
       GitHubApiError,
@@ -273,21 +283,18 @@ describe('the REST client', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('commits through the Git data API and updates the ref without force', async () => {
-    const branch = 'marlo/fix-0123456789ab';
+  it('commits through the Git data API and moves no ref', async () => {
     const parent = '1'.repeat(40);
     const { calls, fetch } = recorder({
-      [`GET ${repo}/git/ref/heads/${branch}`]: { json: { object: { sha: parent } } },
       [`GET ${repo}/git/commits/${parent}`]: { json: { tree: { sha: 'tree0' } } },
       [`POST ${repo}/git/blobs`]: { status: 201, json: { sha: 'blob1' } },
       [`POST ${repo}/git/trees`]: { status: 201, json: { sha: 'tree1' } },
       [`POST ${repo}/git/commits`]: { status: 201, json: { sha: 'commit1' } },
-      [`PATCH ${repo}/git/refs/heads/${branch}`]: { json: { object: { sha: 'commit1' } } },
     });
     const client = createGitHubClient({ ...options, fetch });
     const author = { name: 'marlo[bot]', email: 'marlo-bot@users.noreply.github.com' };
     const sha = await client.commitFiles(
-      branch,
+      parent,
       [
         { path: 'a.html', contents: '<p>a</p>' },
         { path: 'dir/b.html', contents: '<p>b</p>' },
@@ -297,42 +304,26 @@ describe('the REST client', () => {
     );
     expect(sha).toBe('commit1');
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      `GET ${repo}/git/ref/heads/${branch}`,
       `GET ${repo}/git/commits/${parent}`,
       `POST ${repo}/git/blobs`,
       `POST ${repo}/git/blobs`,
       `POST ${repo}/git/trees`,
       `POST ${repo}/git/commits`,
-      `PATCH ${repo}/git/refs/heads/${branch}`,
     ]);
-    expect(calls[2]?.body).toEqual({ content: '<p>a</p>', encoding: 'utf-8' });
-    expect(calls[4]?.body).toEqual({
+    expect(calls[1]?.body).toEqual({ content: '<p>a</p>', encoding: 'utf-8' });
+    expect(calls[3]?.body).toEqual({
       base_tree: 'tree0',
       tree: [
         { path: 'a.html', mode: '100644', type: 'blob', sha: 'blob1' },
         { path: 'dir/b.html', mode: '100644', type: 'blob', sha: 'blob1' },
       ],
     });
-    expect(calls[5]?.body).toEqual({
+    expect(calls[4]?.body).toEqual({
       message: 'a11y: apply 2 verified accessibility fixes across 2 files\n',
       tree: 'tree1',
       parents: [parent],
       author,
     });
-    // The one ref update in the codebase, and it says force: false out loud.
-    expect(calls[6]?.body).toEqual({ sha: 'commit1', force: false });
-  });
-
-  it('refuses to commit to a branch that does not exist or is not under the prefix', async () => {
-    const { calls, fetch } = recorder({});
-    const client = createGitHubClient({ ...options, fetch });
-    await expect(
-      client.commitFiles('marlo/absent', [], 'm', DEFAULT_COMMIT_AUTHOR),
-    ).rejects.toThrow(/does not exist/);
-    await expect(client.commitFiles('main', [], 'm', DEFAULT_COMMIT_AUTHOR)).rejects.toBeInstanceOf(
-      RefusedError,
-    );
-    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
   it('opens the pull request and returns its number and url', async () => {

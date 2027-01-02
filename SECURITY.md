@@ -39,7 +39,7 @@ This is the safety boundary from [D-011](DECISIONS.md#d-011). It is asserted in 
 | ----------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Merge a pull request                | A tool that merges its own diffs has no reviewer                 | No merge API call exists in the codebase, and a test fails if one appears                                 |
 | Push to a default branch            | The reason branch protection exists                              | Every write goes through a generated branch named `marlo/fix-<12 hex>`, and the default branch is refused |
-| Force push                          | Destroys history someone may be relying on                       | The one ref update is sent with `force: false`, and the client runs no git command                        |
+| Force push                          | Destroys history someone may be relying on                       | No call updates a ref that exists, only creates one, and the client runs no git command                   |
 | Rewrite history                     | Same                                                             | No rebase, amend, or filter operation is reachable                                                        |
 | Deploy                              | Marlo is not in the release path                                 | No deployment credential is ever requested                                                                |
 | Modify workflow files               | A tool that can edit CI can disable the check that constrains it | The planner refuses any path under `.github/`, and the token never holds `workflows`                      |
@@ -69,7 +69,7 @@ In the default mode `pull-requests: write` is the only write scope and it exists
 
 In the pull request mode `contents: write` is what makes people uncomfortable and they are right to look closely. It is the scope that allows creating a branch and writing a commit to it. It also technically allows pushing to `main`, which is why:
 
-1. The client in `packages/repair/src/github.ts` refuses any ref that is not under `refs/heads/marlo/`, reads the default branch from the API and refuses to write to it, refuses a head equal to the base, and sends its one ref update with `force: false`. Each is asserted in tests against an in-memory fake and a recorded `fetch`.
+1. The client in `packages/repair/src/github.ts` refuses any ref that is not under `refs/heads/marlo/`, reads the default branch from the API and refuses to write to it, refuses a head equal to the base, and has no call that moves a ref that exists: the branch is created once, already pointing at the finished commit. Each is asserted in tests against an in-memory fake and a recorded `fetch`.
 2. Enable branch protection on the default branch before turning the mode on. The Action does not check for it, so this one is on you.
 3. The mode is off unless `open-pull-request: true` is set explicitly. There is no way to arrive at it by default or by upgrade, and `check-scopes.test.mjs` proves the Action refuses it under `contents: read`.
 
