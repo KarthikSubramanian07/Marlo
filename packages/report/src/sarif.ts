@@ -32,6 +32,22 @@ function regionOf(finding: Finding): SarifRegion | null {
   };
 }
 
+/**
+ * The scanned file as the URI SARIF asks for.
+ *
+ * A relative path stays relative, because a code scanning service resolves it against the
+ * repository root. The target is a path the caller typed, so a space, `#`, `?` or `%` in it is
+ * part of a name and is escaped. Only an address already written as one is left alone.
+ */
+function artifactUri(target: string): string {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return target;
+  const path = encodeURI(target.replaceAll('\\', '/').replace(/^(?:\.\/)+/, ''))
+    .replaceAll('#', '%23')
+    .replaceAll('?', '%3F');
+  if (/^[a-z]:\//i.test(path)) return `file:///${path}`;
+  return path.startsWith('/') ? `file://${path}` : path;
+}
+
 const SEVERITY_TO_SARIF: Readonly<Record<Finding['severity'], string>> = Object.freeze({
   critical: 'error',
   serious: 'error',
@@ -64,7 +80,10 @@ export function renderSarif(report: ScanReport): string {
     };
   });
 
-  const results = findings.map((finding) => {
+  const located = report.pages.flatMap((page) =>
+    page.findings.map((finding) => ({ finding, file: page.target })),
+  );
+  const results = located.map(({ finding, file }) => {
     const region = regionOf(finding);
     return {
       ruleId: finding.actRuleId,
@@ -74,7 +93,7 @@ export function renderSarif(report: ScanReport): string {
         {
           physicalLocation: {
             artifactLocation: {
-              uri: finding.source?.file ?? finding.verdict.target.selector,
+              uri: artifactUri(finding.source?.file ?? file),
             },
             ...(region === null ? {} : { region }),
           },

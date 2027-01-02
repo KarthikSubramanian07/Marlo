@@ -20,6 +20,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- SARIF results name the scanned file. The artifact address was the finding's selector, so a code scanning service was told about a file called `input#postcode`. The selector is where it belongs, in the logical location.
 - The playground's page fetch answers a redirect to something that is not an address with its own refusal instead of a server error, and its address rules now see through a final dot, so `localhost.` is refused like `localhost`.
 - One bad line no longer stops the MCP server. A line holding `null` ended the process, and a notification Marlo does not know was answered with an error that had no id. Valid JSON that is not a request now gets the "invalid request" error, and a message with no id is never answered.
 - `marlo fix` refuses a file that is not UTF-8. It read every file as UTF-8 and wrote it back, which replaced each byte it could not read, so a windows-1252 page lost every accented letter. All files are now read before any is written.

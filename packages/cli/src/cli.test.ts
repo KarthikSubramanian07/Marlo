@@ -126,6 +126,47 @@ describe('the pipeline', () => {
     expect(report.schemaVersion).toBe(1);
   });
 
+  it('names the scanned file in SARIF, as a URI', async () => {
+    // The artifact URI used to be the finding's selector, so a code scanning service was told
+    // about a file called `input#postcode`.
+    const renderer = new StaticRenderer();
+    const uriFor = async (label: string): Promise<unknown[]> => {
+      const scanned = await scan({
+        targets: [{ label, html: '<html><body><button></button></body></html>' }],
+        renderer,
+        table,
+        marloVersion: '0.1.0-test',
+        rules: ['97a4e1'],
+      });
+      const log = JSON.parse(renderSarif(scanned)) as {
+        runs: {
+          results: {
+            locations: {
+              physicalLocation: { artifactLocation: { uri: string } };
+              logicalLocations: { name: string }[];
+            }[];
+          }[];
+        }[];
+      };
+      const [location] = log.runs[0]?.results[0]?.locations ?? [];
+      return [
+        location?.physicalLocation.artifactLocation.uri,
+        location?.logicalLocations.map((l) => l.name),
+      ];
+    };
+    for (const [label, uri] of [
+      ['pages/checkout.html', 'pages/checkout.html'],
+      ['./pages/checkout.html', 'pages/checkout.html'],
+      ['my pages/50% off #1?.html', 'my%20pages/50%25%20off%20%231%3F.html'],
+      ['/srv/site/a.html', 'file:///srv/site/a.html'],
+      ['C:\\site\\a.html', 'file:///C:/site/a.html'],
+      ['https://example.test/a?b=1#c', 'https://example.test/a?b=1#c'],
+    ] as const) {
+      expect(await uriFor(label)).toEqual([uri, ['button']]);
+    }
+    await renderer.dispose();
+  });
+
   it('gives a clean page no findings', async () => {
     const renderer = new StaticRenderer();
     const clean = await scan({

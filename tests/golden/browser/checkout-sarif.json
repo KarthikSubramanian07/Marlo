@@ -2012,7 +2012,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "p"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2066,7 +2066,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "img[src$=\"product-8842.jpg\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2111,7 +2111,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "form > p"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2155,7 +2155,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "html"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2221,7 +2221,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input#postcode"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2268,7 +2268,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input#postcode"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2315,7 +2315,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "div"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2364,7 +2364,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "div"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2408,7 +2408,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2452,7 +2452,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "a"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2496,7 +2496,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2540,7 +2540,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "div"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2584,7 +2584,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "xpath /html[1]/body[1]/main[1]/form[1]/input[6]/@aria-required"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2628,7 +2628,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "div[aria-hidden=\"true\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2672,7 +2672,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "form > p"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2716,7 +2716,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "svg"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2760,7 +2760,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "object"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2804,7 +2804,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "button"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2849,7 +2849,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "form > p"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2893,7 +2893,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "main > p"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2938,7 +2938,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "meta[name=\"viewport\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -2982,7 +2982,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "html"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3048,7 +3048,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "xpath /html[1]/body[1]/main[1]/div[3]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3092,7 +3092,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "meta"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3157,7 +3157,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "meta"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3223,7 +3223,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "a"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3273,7 +3273,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "img[src$=\"product-8842.jpg\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3314,7 +3314,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "iframe"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3358,7 +3358,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "div[role=\"slider\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3403,7 +3403,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input[type=\"email\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3448,7 +3448,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input[name=\"postcode\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3493,7 +3493,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input[name=\"postcode-confirm\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3538,7 +3538,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input[name=\"city\"]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3583,7 +3583,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "input"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3632,7 +3632,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "xpath /html[1]/body[1]/main[1]/div[2]"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3681,7 +3681,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "h1"
+                  "uri": "apps/demo/checkout.html"
                 }
               },
               "logicalLocations": [
@@ -3725,7 +3725,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "html"
+                  "uri": "apps/demo/settings.html"
                 }
               },
               "logicalLocations": [
@@ -3772,7 +3772,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "html"
+                  "uri": "apps/demo/settings.html"
                 }
               },
               "logicalLocations": [
@@ -3822,7 +3822,7 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "p"
+                  "uri": "apps/demo/settings.html"
                 }
               },
               "logicalLocations": [
