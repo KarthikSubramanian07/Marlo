@@ -13,6 +13,7 @@ import type {
 } from '@trymarlo/schema';
 import type { Renderer } from '@trymarlo/render';
 import { meetsAutoFixThreshold } from '@trymarlo/act';
+import { IMPLEMENTED_RULES } from '@trymarlo/rules';
 import { applyEdits, isIdempotent } from './apply.js';
 import { runCodemod } from './codemod.js';
 
@@ -76,12 +77,48 @@ function outcomesFor(
   return out;
 }
 
-/** Every rule any engine reported as failing, so a regression can be spotted. */
-function failingRules(reports: readonly EngineReport[]): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const report of reports) {
+/** How many elements one engine failed on one rule, or null where it gave no answer. */
+function failureCount(result: RuleResult | undefined): number | null {
+  if (result?.status !== 'ok') return null;
+  return result.verdicts.filter((v) => v.outcome === 'failed').length;
+}
+
+/**
+ * Everything that got worse, per engine and per rule.
+ *
+ * Per engine, because a rule one engine already failed can start failing in another. Counted,
+ * because a rule that already failed on one element can start failing on a second. An engine
+ * that answered before the edit and crashes after it is here as well: nobody can say what it
+ * would have found, and that is not "nothing else broke".
+ */
+function regressionsBetween(
+  before: readonly EngineReport[],
+  after: readonly EngineReport[],
+): Verification['regressions'] {
+  const outcome = (result: RuleResult | undefined): Outcome => {
+    const collapsed = collapse(result);
+    return collapsed === null || collapsed === 'unsupported' || collapsed === 'error'
+      ? 'cantTell'
+      : collapsed;
+  };
+  const out: Verification['regressions'] = [];
+  for (const report of after) {
+    const earlier = before.find((r) => r.engine === report.engine);
     for (const result of report.results) {
-      if (collapse(result) === 'failed') out.add(result.actRuleId);
+      const previous = earlier?.results.find((r) => r.actRuleId === result.actRuleId);
+      const wasFailing = failureCount(previous);
+      const nowFailing = failureCount(result);
+      const worse =
+        nowFailing === null
+          ? result.status === 'error' && wasFailing !== null
+          : nowFailing > (wasFailing ?? 0);
+      if (!worse) continue;
+      out.push({
+        actRuleId: result.actRuleId,
+        engine: report.engine,
+        before: outcome(previous),
+        after: outcome(result),
+      });
     }
   }
   return out;
@@ -204,7 +241,7 @@ export async function repairFinding(finding: Finding, context: RepairContext): P
 
   // 3. Can this renderer even tell whether the fix worked?
   const started = Date.now();
-  const before = await context.evaluate(context.html, [actRuleId]);
+  const before = await context.evaluate(context.html, IMPLEMENTED_RULES);
   const beforeOutcomes = outcomesFor(before, actRuleId);
   if ([...beforeOutcomes.values()].every((o) => o === 'unsupported' || o === null)) {
     return flag(
@@ -233,18 +270,16 @@ export async function repairFinding(finding: Finding, context: RepairContext): P
     );
   }
 
-  const beforeFailing = failingRules(before);
-  const after = await context.evaluate(repaired, [actRuleId]);
+  // Every implemented rule, not only the target, to answer the second question honestly.
+  // Cheaper answers exist and all of them amount to assuming the edit was local, which is the
+  // assumption being tested.
+  const after = await context.evaluate(repaired, IMPLEMENTED_RULES);
   const afterOutcomes = outcomesFor(after, actRuleId);
 
   // The target closed only if no engine that could see it still reports a failure.
   const targetClosed = ![...afterOutcomes.values()].includes('failed');
 
-  // A full re-run, to answer the second question honestly. Cheaper answers exist and all of
-  // them amount to assuming the edit was local, which is the assumption being tested.
-  const fullAfter = await context.evaluate(repaired, []);
-  const afterFailing = failingRules(fullAfter);
-  const regressed = [...afterFailing].filter((rule) => !beforeFailing.has(rule));
+  const regressions = regressionsBetween(before, after);
 
   const idempotent = isIdempotent(
     context.html,
@@ -254,7 +289,7 @@ export async function repairFinding(finding: Finding, context: RepairContext): P
 
   const verification: Verification = {
     targetClosed,
-    noNewViolations: regressed.length === 0,
+    noNewViolations: regressions.length === 0,
     idempotent,
     enginesRun: [...afterOutcomes.keys()].filter((e): e is Verification['enginesRun'][number] =>
       before.some((r) => r.engine === e),
@@ -266,12 +301,7 @@ export async function repairFinding(finding: Finding, context: RepairContext): P
         actRuleId,
         outcome: outcome as Outcome,
       })),
-    regressions: regressed.map((rule) => ({
-      actRuleId: rule,
-      engine: finding.reportedBy,
-      before: 'passed' as const,
-      after: 'failed' as const,
-    })),
+    regressions,
     durationMs: Date.now() - started,
   };
 
@@ -280,7 +310,8 @@ export async function repairFinding(finding: Finding, context: RepairContext): P
       verification.targetClosed ? null : 'the rule it targeted still fails',
       verification.noNewViolations
         ? null
-        : `it broke ${regressed.join(', ')}, which passed before the edit`,
+        : 'after the edit there were new failures, or an engine stopped answering, for ' +
+          regressions.map((r) => `${r.actRuleId} (${r.engine})`).join(', '),
       verification.idempotent ? null : 'applying it twice is not the same as applying it once',
     ].filter((s): s is string => s !== null);
     return flag(
