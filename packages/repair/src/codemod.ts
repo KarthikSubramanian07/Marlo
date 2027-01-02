@@ -1,4 +1,5 @@
 import type { ActRuleId, Edit } from '@trymarlo/schema';
+import { parseFragment } from 'parse5';
 import { attributeOccurrences, indexElements, locate, matchesOf } from './locate.js';
 
 /**
@@ -88,7 +89,44 @@ function isDuplicated(
   return occurrences.filter((o) => o.name === name).length > 1;
 }
 
-/** Removes one attribute, and the whitespace in front of it so no double space is left. */
+/** The value an HTML parser reads from one attribute as written, or null if it is not one. */
+function parsedValue(attribute: string): string | null {
+  const element = parseFragment(`<p ${attribute}></p>`).childNodes[0];
+  if (element === undefined || !('attrs' in element) || element.attrs.length !== 1) return null;
+  return element.attrs[0]?.value ?? null;
+}
+
+/**
+ * One attribute as written, with its value changed from `current` to `value`.
+ *
+ * The only place a codemod writes an attribute value. Putting a parsed value back between
+ * quotes chosen by guesswork is how `style='font-family: "Inter"; ...'` became a `style` that
+ * ended at the first inner quote, on a fix reported as verified.
+ *
+ * The name, the spacing and the quotes stay the author's. So does the value, byte for byte,
+ * when the source spelled it without character references and it still reads back as `value`.
+ * Otherwise `&` and the quote are escaped, which always reads back.
+ */
+function withValue(attribute: string, current: string, value: string): string {
+  const [head = '', open = ''] = /^[^=]*=\s*(["']?)/.exec(attribute) ?? [];
+  const before = head.slice(0, head.length - open.length);
+  const raw = attribute.slice(head.length, attribute.length - open.length);
+  const quote = open === '' ? '"' : open;
+  const escaped = value
+    .replaceAll('&', '&amp;')
+    .replaceAll(quote, quote === '"' ? '&quot;' : '&#39;');
+  const verbatim = `${before}${quote}${value}${quote}`;
+  return raw === current && parsedValue(verbatim) === value
+    ? verbatim
+    : `${before}${quote}${escaped}${quote}`;
+}
+
+/**
+ * Removes one attribute, and the whitespace in front of it so no double space is left.
+ *
+ * One space stays when nothing else separates the attribute from what follows it. In
+ * `<br class=a class="b"/>` removing everything would leave `class=a/`, which is a new value.
+ */
 function removeAttribute(
   html: string,
   file: string,
@@ -103,7 +141,7 @@ function removeAttribute(
     start,
     end: range.end,
     before: html.slice(start, range.end),
-    after: '',
+    after: /[\s>]/.test(html[range.end] ?? '>') ? '' : ' ',
     kind: 'remove-attribute',
     actRuleId,
     insertedElement: null,
@@ -129,8 +167,13 @@ function viewport(input: CodemodInput): CodemodResult {
   const range = meta.attrs.get('content');
   const value = meta.values.get('content');
   if (range === undefined || value === undefined) return NOTHING('the viewport has no content');
+  // See isDuplicated: the parser shows one occurrence and hides the others.
+  if (isDuplicated(input.html, meta, 'content')) {
+    return NOTHING('the viewport content is written more than once, so fix e6952f first');
+  }
 
-  const parts = value.split(',').map((p) => p.trim());
+  // Split and rejoined on the comma alone, so the spacing around what is kept is not rewritten.
+  const parts = value.split(',');
   const kept = parts.filter((part) => {
     const [key, raw] = part.split('=').map((s) => s.trim().toLowerCase());
     if (key === 'user-scalable') return raw !== 'no' && raw !== '0';
@@ -143,14 +186,13 @@ function viewport(input: CodemodInput): CodemodResult {
   if (kept.length === parts.length) return NOTHING('this viewport already permits zoom');
 
   const text = input.html.slice(range.start, range.end);
-  const quote = text.includes('"') ? '"' : "'";
   return DID([
     {
       file: input.file,
       start: range.start,
       end: range.end,
       before: text,
-      after: `content=${quote}${kept.join(', ')}${quote}`,
+      after: withValue(text, value, kept.join(',').trimStart()),
       kind: 'set-attribute-value',
       actRuleId: input.actRuleId,
       insertedElement: null,
@@ -252,6 +294,7 @@ function ariaAttributeName(input: CodemodInput): CodemodResult {
   const undecidable: string[] = [];
 
   for (const el of indexElements(input.html, input.file)) {
+    const present = new Set(el.values.keys());
     for (const [name, range] of el.attrs) {
       if (!name.startsWith('aria-')) continue;
       if (ARIA_ATTRIBUTES.includes(name)) continue;
@@ -265,6 +308,11 @@ function ariaAttributeName(input: CodemodInput): CodemodResult {
         continue;
       }
       const correct = candidates[0] ?? '';
+      if (present.has(correct)) {
+        undecidable.push(`${name} (${correct} is already on this element, so one has to go)`);
+        continue;
+      }
+      present.add(correct);
       const text = input.html.slice(range.start, range.end);
       edits.push({
         file: input.file,
@@ -283,8 +331,8 @@ function ariaAttributeName(input: CodemodInput): CodemodResult {
   if (edits.length === 0) {
     return NOTHING(
       undecidable.length > 0
-        ? `${undecidable.join(', ')} is not one character away from exactly one real ARIA ` +
-            'attribute, so the intended name is a guess'
+        ? `${undecidable.join(', ')} cannot be renamed to exactly one real ARIA attribute one ` +
+            'character away, so the intended name is a guess'
         : 'every aria- attribute here is defined in WAI-ARIA',
     );
   }
@@ -310,14 +358,14 @@ const BOOLEAN_ARIA = Object.freeze([
   'aria-readonly',
   'aria-required',
 ]);
-const BOOLEAN_SPELLINGS: Readonly<Record<string, string>> = Object.freeze({
-  yes: 'true',
-  no: 'false',
-  '1': 'true',
-  '0': 'false',
-  TRUE: 'true',
-  FALSE: 'false',
-});
+const BOOLEAN_SPELLINGS: ReadonlyMap<string, string> = new Map([
+  ['yes', 'true'],
+  ['no', 'false'],
+  ['1', 'true'],
+  ['0', 'false'],
+  ['true', 'true'],
+  ['false', 'false'],
+]);
 
 function ariaBooleanValue(input: CodemodInput): CodemodResult {
   const edits: Edit[] = [];
@@ -329,16 +377,15 @@ function ariaBooleanValue(input: CodemodInput): CodemodResult {
       if (value === 'true' || value === 'false') continue;
       // See isDuplicated: the parser shows one occurrence and hides the others.
       if (isDuplicated(input.html, el, attribute)) continue;
-      const corrected = BOOLEAN_SPELLINGS[value] ?? BOOLEAN_SPELLINGS[value.toLowerCase()];
+      const corrected = BOOLEAN_SPELLINGS.get(value.toLowerCase());
       if (corrected === undefined) continue;
       const text = input.html.slice(range.start, range.end);
-      const quote = text.includes('"') ? '"' : "'";
       edits.push({
         file: input.file,
         start: range.start,
         end: range.end,
         before: text,
-        after: `${attribute}=${quote}${corrected}${quote}`,
+        after: withValue(text, value, corrected),
         kind: 'set-attribute-value',
         actRuleId: input.actRuleId,
         insertedElement: null,
@@ -416,18 +463,18 @@ function importantSpacing(input: CodemodInput): CodemodResult {
     // See isDuplicated. Rewriting one of two style attributes leaves the other in place.
     if (isDuplicated(input.html, el, 'style')) continue;
 
-    const pattern = new RegExp(`(${property}\\s*:[^;]*?)\\s*!\\s*important`, 'gi');
-    if (!pattern.test(value)) continue;
-    const cleaned = value.replace(new RegExp(pattern.source, 'gi'), '$1');
+    // Not part of a longer name: `--line-height` is somebody's custom property.
+    const pattern = new RegExp(`(?<![\\w-])(${property}\\s*:[^;]*?)\\s*!\\s*important`, 'gi');
+    const cleaned = value.replace(pattern, '$1');
+    if (cleaned === value) continue;
 
     const text = input.html.slice(range.start, range.end);
-    const quote = text.includes('"') ? '"' : "'";
     edits.push({
       file: input.file,
       start: range.start,
       end: range.end,
       before: text,
-      after: `style=${quote}${cleaned}${quote}`,
+      after: withValue(text, value, cleaned),
       kind: 'remove-style-declaration',
       actRuleId: input.actRuleId,
       insertedElement: null,
