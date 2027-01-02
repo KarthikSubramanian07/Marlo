@@ -61,7 +61,7 @@ describe('public developer documentation', () => {
     expect(docs).toContain(`curl -sS '${ORIGIN}/api/v1/coverage'`);
     expect(docs).toContain('node packages/cli/dist/bin.js scan file.html --json');
     expect(docs).toContain('--fail-on-skipped');
-    expect(docs).toContain('executes inline scripts');
+    expect(docs).toContain('does not run scripts in the input');
     expect(docs).toContain('No hosted scan endpoint');
     for (const tool of ['marlo_coverage', 'marlo_list_rules', 'marlo_explain_rule']) {
       expect(docs).toContain(tool);

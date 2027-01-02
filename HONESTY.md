@@ -16,13 +16,19 @@ Every entry below is a case where nothing errored, nothing warned, and the artif
 
 **What it claimed.** The default renderer shipped with an option to disable script execution, defaulting to off, and a comment about not evaluating untrusted markup in the same process as the repair layer.
 
-**What was true.** The option did not work. happy-dom 20 runs inline scripts written through `document.write` under every combination of `disableJavaScriptEvaluation` and `enableJavaScriptEvaluation`. `DOMParser.parseFromString` runs them too, which the HTML specification says it must not. All four combinations were tested by hand.
+**What we said was true.** The option did not work. happy-dom 20 runs inline scripts written through `document.write` under every combination of `disableJavaScriptEvaluation` and `enableJavaScriptEvaluation`. `DOMParser.parseFromString` runs them too, which the HTML specification says it must not. All four combinations were tested by hand.
 
 **What reported success.** Nothing. The option existed, the type checked, the comment read convincingly, and a reader would have relied on it. It was caught because a test was written to assert the behaviour rather than to assert the option's presence.
 
 **What changed.** The option was removed. An option named `runScripts: false` that runs scripts is worse than no option, because somebody would depend on it. There is now a test asserting the real behaviour, so if happy-dom ever gains a working switch the test fails and someone revisits the documentation, rather than the documentation quietly becoming wrong.
 
-**Standing risk.** The default renderer executes inline page script. Acceptable because Marlo's surfaces scan code the caller already owns, which is going to run in their browser regardless, and because Marlo performs no network fetch so no external script is ever pulled in. The genuinely hostile case is scanning a URL somebody else controls, and Marlo deliberately does not offer that. A parse-only mode is filed as real work rather than faked.
+**What is true.** This entry was wrong too, and for the reason the file exists. The test it points at rendered a page whose script writes `ran` into an element, then looked for `ran` in the whole page, where the script's own source contains it. The test passed whether or not the script ran, and the documentation, the site and this entry repeated its answer.
+
+Reading the element instead gives the other answer. Neither happy-dom 21.0.4, which Marlo uses, nor 20.14.6 runs an inline script or an event handler unless `enableJavaScriptEvaluation` is set. Marlo never set it. So the default renderer does not execute page script, and a page that builds itself with script is scanned as the markup that was written.
+
+**What changed the second time.** The test asserts on the element the script would have changed. The setting is written out as false instead of left to a default. The test beside it, for a page with a repeating timer, had the same defect, because a timer in a script that never runs cannot hold anything open, and it now holds the queue open itself.
+
+**Standing risk.** The static renderer still declares the `script` capability. No rule requires it, so no verdict rests on it, but every report prints it.
 
 ---
 

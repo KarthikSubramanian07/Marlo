@@ -24,7 +24,7 @@ Playwright is an optional peer dependency, imported dynamically. `pnpm install &
 
 ## Two limitations, stated rather than implied
 
-**The static renderer executes inline page script.** This began as a `runScripts` option defaulting to false. The option did not work: happy-dom 20 runs inline scripts written through `document.write` under every combination of `disableJavaScriptEvaluation` and `enableJavaScriptEvaluation`, and `DOMParser.parseFromString` runs them too, which the HTML specification says it must not. An option named `runScripts: false` that runs scripts is worse than no option, so it was removed. There is a test asserting the real behaviour, so if happy-dom ever gains a working switch the test fails and someone revisits the documentation. Recorded in [HONESTY.md](../../HONESTY.md).
+**The static renderer does not run page script.** happy-dom evaluates none unless it is switched on, and this renderer switches it off by name. A page that builds itself in the browser is scanned as the markup that was written, so use the browser renderer for one of those. It still declares the `script` capability, which overstates it. No rule requires that capability. This file said the opposite for a while, on the word of a test that could not fail: [HONESTY.md](../../HONESTY.md), entry 1.
 
 **The static renderer has no layout.** happy-dom parses CSS but does not lay out, so `getComputedStyle` returns declared values rather than resolved ones and there is no box model. `layout` and `paint` are therefore absent from its capability set rather than approximated, which is why the contrast rules report `unsupported` by default.
 

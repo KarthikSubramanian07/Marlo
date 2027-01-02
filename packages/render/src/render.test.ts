@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { HTMLElement, Window } from 'happy-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Capability } from '@trymarlo/schema';
 
 import {
@@ -190,21 +191,19 @@ describe('StaticRenderer', () => {
     await page.close();
   });
 
-  it('executes inline page script, which is a limitation rather than a feature', async () => {
-    // Asserted rather than wished away. This started as a runScripts option
-    // defaulting to false; the option did not work, because happy-dom 20 runs inline
-    // scripts written through document.write under every combination of
-    // disableJavaScriptEvaluation and enableJavaScriptEvaluation, and DOMParser runs
-    // them too. An option named runScripts: false that runs scripts is worse than no
-    // option, so it was removed and the limitation is in HONESTY.md.
-    //
-    // This test exists so that if happy-dom ever gains a working switch, it fails and
-    // somebody revisits the documentation rather than the documentation quietly
-    // becoming wrong.
+  it('does not run page script, from a script element or from an event handler', async () => {
+    // Read off the element the script would have changed. This test used to look for the word
+    // anywhere in the page, found it in the script's own source, and reported that scripts
+    // run. The documentation repeated that for as long as the test stood. HONESTY.md entry 1.
     const page = await makeStatic().render({
-      html: '<html><body><div id="host"></div><script>document.getElementById("host").textContent = "ran"</script></body></html>',
+      html:
+        '<html><body><div id="host" onclick="this.textContent = \'ran\'">untouched</div>' +
+        '<script>document.getElementById("host").textContent = "ran"</script></body></html>',
     });
-    expect(page.serialize()).toContain('ran');
+    const host = (page.handle as Window).document.getElementById('host') as HTMLElement | null;
+    expect(host?.textContent).toBe('untouched');
+    host?.click();
+    expect(host?.textContent).toBe('untouched');
     await page.close();
   });
 
@@ -221,17 +220,27 @@ describe('StaticRenderer', () => {
     await page.close();
   });
 
-  it('does not hang on a page with a repeating timer', async () => {
-    // A scan that hangs is worse than one that reports late, so the settle wait is
-    // bounded. Without the bound this test never finishes.
-    const renderer = makeStatic({ settleTimeoutMs: 150 });
-    const started = Date.now();
-    const page = await renderer.render({
-      html: '<html><body><script>setInterval(() => {}, 10)</script></body></html>',
-    });
-    expect(Date.now() - started).toBeLessThan(5_000);
-    await page.close();
-  });
+  it('gives up on a task queue that never empties', async () => {
+    // A scan that hangs is worse than one that reports late, so the settle wait is bounded.
+    // The queue is held open from outside, because page script does not run here and a timer
+    // written into the page, which is what this test used to do, never starts.
+    const renderer = makeStatic({ settleTimeoutMs: 50 });
+    const probe = await renderer.render({ html: '<p>a</p>' });
+    const queue = Object.getPrototypeOf((probe.handle as Window).happyDOM) as {
+      waitUntilComplete(): Promise<void>;
+    };
+    await probe.close();
+    const held = vi.spyOn(queue, 'waitUntilComplete').mockReturnValue(new Promise(() => undefined));
+    try {
+      const page = await renderer.render({ html: '<html><body><p>late</p></body></html>' });
+      expect(held).toHaveBeenCalled();
+      expect(page.serialize()).toContain('<p>late</p>');
+      held.mockRestore();
+      await page.close();
+    } finally {
+      held.mockRestore();
+    }
+  }, 5_000);
 
   it('rejects an invalid request before touching the filesystem', async () => {
     await expect(makeStatic().render({})).rejects.toThrow(TypeError);

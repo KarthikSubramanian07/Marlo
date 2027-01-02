@@ -263,7 +263,7 @@ Outside the D-series numbering on purpose, because these are not architectural d
 
 **An inline suppression comment for the forbidden-claims scanner**, and the variant that excludes the checker scripts from scanning. The first is an escape hatch on the whole check, and the first phrase anyone reaches for it with is the one that should not ship. The second leaves the checker's own explanatory comments unscanned, and a comment is where a claim would hide. The pattern data moved into one file instead, and that file is the only exclusion either checker has.
 
-**A `runScripts: false` option on the default renderer.** happy-dom 20 executes inline script under every combination of its flags, all four tested by hand. The option was deleted rather than documented, because an option that lies is worse than no option, and somebody would have relied on it. Reopening this needs a renderer that parses without executing, which is real work rather than a flag.
+**A `runScripts: false` option on the default renderer.** Deleted in the belief that happy-dom executes inline script under every combination of its flags. That belief came from a test that could not fail, and it was wrong: page script does not run unless it is switched on, and Marlo never switches it on ([HONESTY.md](HONESTY.md#1-a-security-option-that-did-nothing)). The option stays out because there is nothing left for it to turn off.
 
 **Tests that construct impossible inputs to reach defensive branches.** Two such branches were deleted instead. One guarded a routing state the schema now refuses to parse; the other was a second fallback narrowing a value the logic had already narrowed. Prefer making the state unrepresentable.
 
