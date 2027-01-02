@@ -38,7 +38,7 @@ Grep the whole repository before changing a default. These have already drifted.
 
 `pnpm check` is what CI runs, and nothing CI runs sits outside it. It needs no network after install, no API key and no browser. If that stops being true, that is the bug rather than an inconvenience.
 
-- `lint:code` must keep `NODE_OPTIONS=--max-old-space-size=6144`. Sixteen typed ESLint projects abort with SIGABRT under the default heap. Budget several minutes for it and do not assume it hung.
+- `lint:code` must keep `NODE_OPTIONS=--max-old-space-size=6144`. Sixteen typed ESLint projects abort with SIGABRT under the default heap. It takes about 20 seconds, so one still going after a few minutes is stuck.
 - Run `pnpm format` before committing markdown. Prettier rewrites markdown tables and `format:check` is a required check.
 - `vitest.config.ts` rebuilds the workspace alias map inside every project entry, because Vitest 4 does not inherit the root `resolve`. If a new package cannot resolve a sibling, that is why.
 - The corpus job in CI runs bare `node` with no package manager, deliberately. An earlier version called `pnpm` in a job that had none and failed with `command not found`.
