@@ -436,6 +436,26 @@ describe('the marlo command', () => {
     expect(readFileSync(file, 'utf8')).toBe(page(fixed + fixed));
   }, 90_000);
 
+  it('leaves every file alone when one of them is not UTF-8', () => {
+    if (!built) return;
+    const dir = mkdtempSync(join(tmpdir(), 'marlo-fix-latin1-'));
+    const page = (text: string): string =>
+      '<!doctype html><html lang="en"><head><title>t</title></head><body>' +
+      `<p style="line-height: 1em !important; max-width: 200px">${text} brought back fond ` +
+      'memories of being lost in the rain forest.</p></body></html>';
+    const good = join(dir, 'good.html');
+    const latin1 = join(dir, 'latin1.html');
+    writeFileSync(good, page('The toy'), 'utf8');
+    const bytes = Buffer.from(page('The caf\u00e9'), 'latin1');
+    writeFileSync(latin1, bytes);
+
+    const { code, err } = run(['fix', good, latin1, '--write']);
+    expect(code).toBe(EXIT_CODES.usage);
+    expect(err).toContain('not UTF-8');
+    expect(readFileSync(latin1).equals(bytes)).toBe(true);
+    expect(readFileSync(good, 'utf8')).toBe(page('The toy'));
+  }, 90_000);
+
   it.each([['--rule', 'zzzzzz'], ['--rule=zzzzzz'], ['--renderer=chrome'], ['--fail-on-skiped']])(
     'exits 2 on %s rather than scanning without it',
     (...extra) => {

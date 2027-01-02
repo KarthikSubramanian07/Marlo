@@ -11,6 +11,7 @@ import { renderSarif, renderTerminal, shouldUseColour } from '@trymarlo/report';
 import { repairFinding, repairedText } from '@trymarlo/repair';
 import { UsageError, parseCommandLine } from './args.js';
 import { exitCodeFor, newRunId, scan } from './pipeline.js';
+import { readEditable } from './source.js';
 import {
   calibrationTableFor,
   describeTableChoice,
@@ -92,7 +93,8 @@ OPTIONS
 EXIT CODES
   0  nothing found in the rules that were evaluated
   1  findings
-  2  Marlo could not run: bad arguments, an unknown option or rule id, an unreadable file
+  2  Marlo could not run: bad arguments, an unknown option or rule id, an unreadable
+     file, or a file fix would damage because it is not UTF-8
   3  incomplete: a rule crashed, or was skipped and you asked to fail on that
 
 FIX
@@ -294,6 +296,12 @@ async function main(): Promise<void> {
         : (line: string): void => {
             console.log(line);
           };
+      // Every file is read before any is written, so a file that cannot be fixed safely stops
+      // the run while nothing has changed.
+      const sources = operands.map((file) => {
+        const path = resolve(process.cwd(), file);
+        return { file, path, html: readEditable(path, file) };
+      });
       const startedAt = new Date().toISOString();
       const fixedFiles: FixedFile[] = [];
       let firstScan: ScanReport | undefined;
@@ -301,11 +309,9 @@ async function main(): Promise<void> {
       let flagged = 0;
 
       try {
-        for (const file of operands) {
-          const path = resolve(process.cwd(), file);
-          const html = readFileSync(path, 'utf8');
+        for (const { file, path, html } of sources) {
           const report = await scan({
-            targets: [{ label: file, path }],
+            targets: [{ label: file, html }],
             renderer,
             table,
             marloVersion: version(),
