@@ -3,6 +3,7 @@ import type { MarloDocument, MarloElement } from '../dom.js';
 import {
   ancestors,
   attr,
+  elementsById,
   hasAttr,
   isHiddenFromAssistiveTech,
   isVisuallyHidden,
@@ -143,35 +144,6 @@ function scopeOf(element: MarloElement, document: MarloDocument): MarloElement {
   return ancestors(element).find((a) => a.tag === 'form') ?? document.root;
 }
 
-/**
- * Every element in the document, indexed by id, built once per document.
- *
- * `referenced` used to walk the whole tree per lookup, and `candidatesFor` looks up
- * every `aria-describedby` in scope, once per field. On a form of 200 labelled fields
- * with the hint text that pattern recommends, that was 1800 nodes walked 200 times over
- * and the rule took half a minute. AGENTS.md says to cap anything unbounded, and this
- * was unbounded in the shape a well-marked-up page has most of.
- *
- * Keyed on the root element in a WeakMap, so it lives exactly as long as the document
- * and no rule can see another document's index.
- */
-const ID_INDEX = new WeakMap<MarloElement, ReadonlyMap<string, readonly MarloElement[]>>();
-
-function idIndex(document: MarloDocument): ReadonlyMap<string, readonly MarloElement[]> {
-  const cached = ID_INDEX.get(document.root);
-  if (cached !== undefined) return cached;
-  const index = new Map<string, MarloElement[]>();
-  for (const node of walk(document.root)) {
-    const id = attr(node, 'id');
-    if (id === null || id === '') continue;
-    const found = index.get(id);
-    if (found === undefined) index.set(id, [node]);
-    else found.push(node);
-  }
-  ID_INDEX.set(document.root, index);
-  return index;
-}
-
 /** The id tokens in an IDREF list attribute. Empty when the attribute names nothing. */
 function idTokens(ids: string): readonly string[] {
   return normalise(ids)
@@ -183,7 +155,7 @@ function idTokens(ids: string): readonly string[] {
 function referenced(ids: string, document: MarloDocument): MarloElement[] {
   const wanted = idTokens(ids);
   if (wanted.length === 0) return [];
-  const index = idIndex(document);
+  const index = elementsById(document);
   const out: MarloElement[] = [];
   for (const id of wanted) out.push(...(index.get(id) ?? []));
   return out;

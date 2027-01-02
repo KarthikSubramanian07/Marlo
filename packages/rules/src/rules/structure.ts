@@ -4,6 +4,7 @@ import type { MarloDocument, MarloElement } from '../dom.js';
 import {
   ancestors,
   attr,
+  elementsById,
   findAll,
   findFirst,
   isNotRendered,
@@ -32,10 +33,7 @@ export const uniqueId = defineRule({
   },
   expectation: ({ element }, document) => {
     const id = attr(element, 'id') ?? '';
-    let count = 0;
-    for (const node of walk(document.root)) {
-      if (attr(node, 'id') === id) count += 1;
-    }
+    const count = elementsById(document).get(id)?.length ?? 0;
     if (count === 1) return { outcome: 'passed', message: `id="${id}" is unique.` };
     return {
       outcome: 'failed',

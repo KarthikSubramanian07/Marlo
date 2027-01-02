@@ -136,6 +136,38 @@ export function findFirst(document: MarloDocument, tag: string): MarloElement | 
 }
 
 /**
+ * Every element in the document, indexed by id, built once per document.
+ *
+ * Looking one id up by walking the tree is a walk per lookup, and the rules that look ids
+ * up do it once per element. On a form of 200 labelled fields with the hint text that
+ * pattern recommends, that was 1800 nodes walked 200 times over and one rule took half a
+ * minute. AGENTS.md says to cap anything unbounded, and this was unbounded in the shape a
+ * well-marked-up page has most of.
+ *
+ * Keyed on the root element in a WeakMap, so it lives exactly as long as the document and
+ * no rule can see another document's index. A view is built once from a page and never
+ * edited, so the index cannot go stale: a page that changed is a new view with a new root.
+ */
+const ID_INDEX = new WeakMap<MarloElement, ReadonlyMap<string, readonly MarloElement[]>>();
+
+export function elementsById(
+  document: MarloDocument,
+): ReadonlyMap<string, readonly MarloElement[]> {
+  const cached = ID_INDEX.get(document.root);
+  if (cached !== undefined) return cached;
+  const index = new Map<string, MarloElement[]>();
+  for (const node of walk(document.root)) {
+    const id = attr(node, 'id');
+    if (id === null || id === '') continue;
+    const found = index.get(id);
+    if (found === undefined) index.set(id, [node]);
+    else found.push(node);
+  }
+  ID_INDEX.set(document.root, index);
+  return index;
+}
+
+/**
  * Whether an element is hidden from assistive technology.
  *
  * Deliberately conservative and deliberately incomplete. It covers what is decidable
