@@ -20,6 +20,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- `marlo fix` no longer stops with "two edits touch the same bytes" when one rule fails on two elements. Both findings carry the same edits, and the same edit is now applied once, in the command line and in the pull request planner.
 - A fix no longer breaks the attribute it edits. Codemods put a parsed value back between guessed quotes, so a style holding `"Inter"` inside single quotes came back cut off at the first inner quote, and was reported as verified. One writer now keeps the author's quotes and bytes, removes only what the fix needs and escapes what has to be. A rename onto an attribute the element already has is declined.
 - `marlo fix` checks what it prints. The second verification question, whether anything else started failing, ran the engines over an empty rule list after the edit, so the answer was always no. Every implemented rule now runs before and after the edit and the failures are compared per engine and per rule.
 - The playground's browser fallback has its own daily cap. `marlo-fetcher` keeps a budget of browser time per UTC day in Workers KV, charges each render what Browser Run reports it used, and refuses once the budget is spent, without starting a browser. It defaults to the Workers Free allowance of ten minutes, so moving the account to a paid plan can no longer turn a busy day into a bill. With no budget binding it refuses to render at all.
