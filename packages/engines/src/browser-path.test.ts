@@ -352,7 +352,9 @@ describe('Alfa through a page', () => {
     const report = await new AlfaEngine().evaluate(pageOf(page), ['b5c3f8']);
     expect(page.injected).toEqual([]);
     expect(
-      page.evaluated.some((e) => e.includes('MarloAlfa.audit("https://marlo.invalid/")')),
+      page.evaluated.some((e) =>
+        e.includes('MarloAlfa.audit("https://marlo.invalid/", ["sia-r4"])'),
+      ),
     ).toBe(true);
     const result = report.results.find((r) => r.actRuleId === 'b5c3f8');
     expect(result?.status).toBe('ok');
@@ -423,11 +425,14 @@ describe('the Alfa bundle entry', () => {
       const records = await withDomGlobals(page.handle, async () => {
         // Imported inside the globals scope, because Alfa reads DOM globals at import.
         const { audit } = await import('./alfa/browser-entry.js');
-        return audit(page.url);
+        return audit(page.url, ['sia-r2']);
       });
       expect(structuredClone(records)).toEqual(records);
       expect(narrowOutcomeRecords(records)).toEqual(records);
-      const img = records.find((r) => r.ruleUri.endsWith('/sia-r2') && r.outcome === 'failed');
+      // Only what was asked for ran. An audit of every rule spends most of a real page on
+      // verdicts the adapter drops.
+      expect(new Set(records.map((r) => r.ruleUri.split('/').pop()))).toEqual(new Set(['sia-r2']));
+      const img = records.find((r) => r.outcome === 'failed');
       expect(img?.selector).toBe('xpath /html[1]/body[1]/img[1]');
       expect(img?.snippet).toContain('<img');
     } finally {
@@ -437,6 +442,6 @@ describe('the Alfa bundle entry', () => {
 
   it('refuses a realm with no document', async () => {
     const { audit } = await import('./alfa/browser-entry.js');
-    await expect(audit('https://marlo.invalid/')).rejects.toThrow(/has none/);
+    await expect(audit('https://marlo.invalid/', [])).rejects.toThrow(/has none/);
   });
 });

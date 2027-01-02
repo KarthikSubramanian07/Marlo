@@ -6,14 +6,14 @@ import { Device } from '@siteimprove/alfa-device';
 import { Audit } from '@siteimprove/alfa-act';
 import { URL } from '@siteimprove/alfa-url';
 import rules from '@siteimprove/alfa-rules';
-import { recordOutcome, type AlfaOutcomeRecord } from './outcome.js';
+import { recordOutcome, rulesFor, type AlfaOutcomeRecord } from './outcome.js';
 
 /**
  * The entry point of the Alfa browser bundle.
  *
  * Bundled by esbuild as part of this package's `build` script into
  * `dist/alfa.browser.js`, as an immediately invoked script exposing `MarloAlfa`. The
- * adapter injects that file into a Playwright page and calls `MarloAlfa.audit(url)`.
+ * adapter injects that file into a Playwright page and calls `MarloAlfa.audit(url, engineRuleIds)`.
  *
  * Alfa reaches `globalThis.document` directly, which in Node needs `withDomGlobals` to
  * stand a happy-dom window in for it. In a browser the document is simply there, so this
@@ -26,13 +26,16 @@ import { recordOutcome, type AlfaOutcomeRecord } from './outcome.js';
  */
 
 /**
- * Audits the current document as Alfa sees it, and returns plain records.
+ * Audits the current document against the named rules, and returns plain records.
  *
  * The result is read into records before it is returned, because a Playwright
  * `evaluate` can only carry structured-cloneable values out of the page and an Alfa
  * outcome is a lazy object full of methods.
  */
-export async function audit(pageUrl: string): Promise<AlfaOutcomeRecord[]> {
+export async function audit(
+  pageUrl: string,
+  engineRuleIds: readonly string[],
+): Promise<AlfaOutcomeRecord[]> {
   const document: unknown = Reflect.get(globalThis, 'document');
   if (typeof document !== 'object' || document === null) {
     throw new Error('MarloAlfa.audit needs a document, and this realm has none');
@@ -49,6 +52,6 @@ export async function audit(pageUrl: string): Promise<AlfaOutcomeRecord[]> {
   const url = URL.parse(pageUrl).getUnsafe();
   const page = Page.of(Request.of('GET', url), Response.of(url, 200), alfaDocument, device);
 
-  const result = await Audit.of(page, rules).evaluate();
+  const result = await Audit.of(page, rulesFor(rules, engineRuleIds)).evaluate();
   return [...result].map((outcome) => recordOutcome(outcome));
 }

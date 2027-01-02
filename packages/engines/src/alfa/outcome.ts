@@ -21,8 +21,7 @@ import type { CarriedTarget } from '../engine.js';
  * path rather than a CSS selector, and the selector field carries a CSS selector for every
  * other engine, so the path is reported with its notation named: `/html[1]/body[1]/p[2]`
  * on its own reads as a selector to a person and as an absolute file path to anything
- * consuming the report, and `sarif.ts` uses this field as the artifact URI when a finding
- * has no source mapping. `:root` stays for a document-level target, which is the one case
+ * consuming the report. `:root` stays for a document-level target, which is the one case
  * it is true of.
  */
 export interface AlfaOutcomeRecord extends CarriedTarget {
@@ -32,6 +31,27 @@ export interface AlfaOutcomeRecord extends CarriedTarget {
   readonly ruleUri: string;
   /** What Alfa's expectation said, or null when it said nothing a reader could use. */
   readonly message: string | null;
+}
+
+/** `sia-r2` from `https://alfa.siteimprove.com/rules/sia-r2`. */
+export function engineRuleIdOf(ruleUri: string): string {
+  return ruleUri.slice(ruleUri.lastIndexOf('/') + 1);
+}
+
+/**
+ * The rules an audit has to run to answer for `engineRuleIds`, in Alfa's own order.
+ *
+ * Alfa ships more rules than any ACT rule maps to, and an audit of all of them spends most
+ * of its time on verdicts the adapter drops: sia-r111 alone, which nothing maps, measures
+ * every target's size. A composite rule evaluates the rules it is made of by itself, so
+ * leaving those out of the list does not change its answer.
+ */
+export function rulesFor<R extends { readonly uri: string }>(
+  rules: Iterable<R>,
+  engineRuleIds: readonly string[],
+): R[] {
+  const wanted = new Set(engineRuleIds);
+  return [...rules].filter((rule) => wanted.has(engineRuleIdOf(rule.uri)));
 }
 
 /** The selector field for an Alfa path, with its notation named. */

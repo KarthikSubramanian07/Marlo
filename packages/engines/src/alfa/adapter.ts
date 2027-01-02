@@ -9,7 +9,7 @@ import { bundlePath, readBundle } from '../bundle.js';
 import type { Engine, RawVerdict } from '../engine.js';
 import { assembleReport, narrowCarriedTarget, truncateSnippet } from '../engine.js';
 import { ALFA_MAPPING } from './mapping.js';
-import { recordOutcome, type AlfaOutcomeRecord } from './outcome.js';
+import { engineRuleIdOf, recordOutcome, rulesFor, type AlfaOutcomeRecord } from './outcome.js';
 
 /**
  * Alfa, Siteimprove's engine. MIT.
@@ -88,7 +88,11 @@ function narrowOutcome(value: unknown, ruleUri: string): Outcome {
 }
 
 /** Audits a happy-dom window in this process. The original path. */
-async function auditWindow(handle: unknown, pageUrl: string): Promise<AlfaOutcomeRecord[]> {
+async function auditWindow(
+  handle: unknown,
+  pageUrl: string,
+  engineRuleIds: readonly string[],
+): Promise<AlfaOutcomeRecord[]> {
   return withDomGlobals(handle, async () => {
     // Every one of these has to be imported after the globals are installed.
     const { Native } = await import('@siteimprove/alfa-dom/native');
@@ -114,7 +118,7 @@ async function auditWindow(handle: unknown, pageUrl: string): Promise<AlfaOutcom
     const url = URL.parse(pageUrl).getUnsafe();
     const alfaPage = Page.of(Request.of('GET', url), Response.of(url, 200), document, device);
 
-    const result = await Audit.of(alfaPage, rules).evaluate();
+    const result = await Audit.of(alfaPage, rulesFor(rules, engineRuleIds)).evaluate();
     // Collected inside the globals scope, because reading a lazy Alfa value after
     // the globals are gone throws. That includes the path and the serialisation.
     return [...result].map((outcome) => recordOutcome(outcome));
@@ -170,7 +174,7 @@ export function verdictsFromRecords(
 
   for (const item of records) {
     // Alfa rule URIs look like https://alfa.siteimprove.com/rules/sia-r2.
-    const engineRuleId = item.ruleUri.split('/').pop() ?? item.ruleUri;
+    const engineRuleId = engineRuleIdOf(item.ruleUri);
     const mapped = mapping
       .engineToAct(engineRuleId)
       .filter((entry) => actRuleIds.includes(entry.actId));
@@ -237,14 +241,22 @@ export class AlfaEngine implements Engine {
       // undefined (reading 'createRange')", which tells a reader nothing. Found by the
       // first test that ever handed any adapter a Playwright page.
       const handle = narrowHandle(page.handle, 'alfa');
+      const engineRuleIds = [
+        ...new Set(
+          claimed.flatMap((id) => this.mapping.actToEngine(id).map((m) => m.engineRuleId)),
+        ),
+      ];
       let records: readonly AlfaOutcomeRecord[];
 
       if (handle.kind === 'window') {
-        records = await auditWindow(handle.window, page.url);
+        records = await auditWindow(handle.window, page.url, engineRuleIds);
       } else {
         await ensureScript(handle.page, 'MarloAlfa', alfaBundleSource);
         records = narrowOutcomeRecords(
-          await evaluateInPage(handle.page, `return MarloAlfa.audit(${JSON.stringify(page.url)});`),
+          await evaluateInPage(
+            handle.page,
+            `return MarloAlfa.audit(${JSON.stringify(page.url)}, ${JSON.stringify(engineRuleIds)});`,
+          ),
         );
       }
 
