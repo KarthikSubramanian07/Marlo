@@ -129,7 +129,7 @@ const REAL_PAGE_TIMEOUT_MS = 600_000;
 const REAL_PAGE_HEAP_MB = 4_096;
 
 async function measureRealPages(
-  actOnly: CalibrationTable,
+  routing: Promise<CalibrationTable['routing']>,
   engines: readonly Engine[],
   name: RealCorpusName,
 ): Promise<{ block: NonNullable<CalibrationTable['realCorpus']>; cells: readonly RealPageCell[] }> {
@@ -145,7 +145,7 @@ async function measureRealPages(
     adjudication: loadAdjudication(ROOT, name),
     engines: engines.map((e) => ({ id: e.id, claimedRules: e.mapping.claimedRules })),
     implementedRules: IMPLEMENTED_RULES,
-    routing: actOnly.routing,
+    routing,
     concurrency,
     evaluate: (page, engine, rules) => {
       const job: WorkerJob = { html: real.read(page), url: page.url, engine, rules };
@@ -162,7 +162,7 @@ async function measureRealPages(
       const percent = Math.floor((done / total) * 100);
       if (percent >= logged + 10) {
         logged = percent;
-        console.log(`  ${String(percent)}%  (${String(done)}/${String(total)})`);
+        console.log(`  corpus/${name} ${String(percent)}%  (${String(done)}/${String(total)})`);
       }
     },
   });
@@ -179,19 +179,21 @@ async function measureRealPages(
 
 /** Both real-page corpora, each in its own block. The held-out one only once it exists. */
 async function measureAllRealPages(
-  actOnly: CalibrationTable,
+  routing: Promise<CalibrationTable['routing']>,
   engines: readonly Engine[],
-): Promise<{ table: CalibrationTable; cells: readonly RealPageCell[] }> {
-  const real = await measureRealPages(actOnly, engines, 'real');
+): Promise<{
+  blocks: Pick<CalibrationTable, 'realCorpus' | 'heldOutCorpus'>;
+  cells: readonly RealPageCell[];
+}> {
+  const real = await measureRealPages(routing, engines, 'real');
   const heldOut = existsSync(resolve(ROOT, 'corpus/heldout/MANIFEST.json'))
-    ? await measureRealPages(actOnly, engines, 'heldout')
+    ? await measureRealPages(routing, engines, 'heldout')
     : null;
   return {
-    table: CalibrationTable.parse({
-      ...actOnly,
+    blocks: {
       realCorpus: real.block,
       ...(heldOut === null ? {} : { heldOutCorpus: heldOut.block }),
-    }),
+    },
     cells: real.cells,
   };
 }
@@ -228,37 +230,49 @@ async function main(): Promise<number> {
   // Every engine's graded outcome on every case, observed during the one harness pass, for
   // the analysis. Single-rule runs skip it: an analysis of one rule is not the analysis.
   const observations: Parameters<typeof collectCases>[0][number][] = [];
+  const actPass = runHarness({
+    corpus,
+    renderer,
+    engines,
+    ...(rules === undefined ? {} : { rules }),
+    autoFix: { minStrictPrecision: 0.95, minSampleSize: 6 },
+    commit: currentCommit(),
+    generated: generatedDate(checkOnly, committed),
+    ...(onlyRule === undefined
+      ? {
+          onCase: ({ actRuleId, engine, testCase, graded }) => {
+            observations.push({
+              actRuleId,
+              engine,
+              path: testCase.path,
+              expected: testCase.expected,
+              actual: graded.actual,
+            });
+          },
+        }
+      : {}),
+    onProgress: (done, total) => {
+      const percent = Math.floor((done / total) * 100);
+      if (percent >= lastLogged + 10) {
+        lastLogged = percent;
+        console.log(`  ${String(percent)}%  (${String(done)}/${String(total)})`);
+      }
+    },
+  });
+  // The ACT pass runs in this thread and the real pages in workers, so they run side by side.
+  // Each evaluation has a thread and a document of its own, and the workers leave this thread
+  // a core, so neither can change what the other measures.
+  const realPass =
+    onlyRule === undefined && rendererName === 'static'
+      ? measureAllRealPages(
+          actPass.then((measured) => measured.routing),
+          engines,
+        )
+      : null;
+
   let table: CalibrationTable;
   try {
-    table = await runHarness({
-      corpus,
-      renderer,
-      engines,
-      ...(rules === undefined ? {} : { rules }),
-      autoFix: { minStrictPrecision: 0.95, minSampleSize: 6 },
-      commit: currentCommit(),
-      generated: generatedDate(checkOnly, committed),
-      ...(onlyRule === undefined
-        ? {
-            onCase: ({ actRuleId, engine, testCase, graded }) => {
-              observations.push({
-                actRuleId,
-                engine,
-                path: testCase.path,
-                expected: testCase.expected,
-                actual: graded.actual,
-              });
-            },
-          }
-        : {}),
-      onProgress: (done, total) => {
-        const percent = Math.floor((done / total) * 100);
-        if (percent >= lastLogged + 10) {
-          lastLogged = percent;
-          console.log(`  ${String(percent)}%  (${String(done)}/${String(total)})`);
-        }
-      },
-    });
+    table = await actPass;
   } catch (error) {
     if (error instanceof PlaywrightMissingError) {
       console.error(`\n${error.message}`);
@@ -271,19 +285,15 @@ async function main(): Promise<number> {
 
   // Validated before it is written or compared. An unvalidated table is how a published
   // error rate quietly becomes a different number.
-  const actOnly = CalibrationTable.parse(table);
-  const measured =
-    onlyRule === undefined && rendererName === 'static'
-      ? await measureAllRealPages(actOnly, engines)
-      : { table: actOnly, cells: [] };
-  const validated = measured.table;
+  const measured = await realPass;
+  const validated = CalibrationTable.parse({ ...table, ...measured?.blocks });
   const analysis =
     onlyRule === undefined
       ? analyse({
           table: validated,
           cases: collectCases(observations),
           implementedRules: IMPLEMENTED_RULES,
-          realCells: measured.cells,
+          realCells: measured?.cells ?? [],
         })
       : null;
 
