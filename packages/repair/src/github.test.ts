@@ -404,6 +404,7 @@ describe('the boundary D-011 promises', () => {
       expect(text, `${name} reaches a merge endpoint`).not.toMatch(/\/merge\b/);
       expect(text, `${name} can force a ref`).not.toMatch(/force:\s*true/);
       expect(text, `${name} issues a DELETE`).not.toMatch(/['"]DELETE['"]/);
+      expect(text, `${name} can move a ref that exists`).not.toMatch(/['"]PATCH['"]/);
       expect(text, `${name} shells out`).not.toMatch(/child_process/);
       expect(text, `${name} touches a workflow`).not.toMatch(/\.github\/workflows/);
     }

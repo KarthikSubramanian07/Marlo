@@ -350,7 +350,19 @@ The routing figure had a second problem. The router chooses each rule's engine f
 
 ---
 
-## 21. Standing limitations
+## 21. A fix was called harmless by a check over an empty list
+
+**What it claimed.** Under every fix, `marlo fix` printed "verified: target closed, nothing else broke, applying twice is the same as once", and the pull request body answered "Did anything else start failing?" with "No".
+
+**What was true.** After the edit the engines were run again over an empty list of rules. No rule in an empty list can fail, so the answer was "No" whatever the edit had done. One of the edits it vouched for was itself broken: a `style` in single quotes that named a font in double quotes came back cut off at the first inner quote, which removes declarations the fix never mentioned.
+
+**What reported success.** The verification, and the test for it, which asserted that a good fix verifies. Nothing asserted that a bad one does not.
+
+**What changed.** Every implemented rule runs before and after the edit, and a fix is refused when any engine fails any rule on more elements than before, or stops answering. The tests now include three fixes that have to be refused. A property test parses every edited page again and compares each attribute with what it was.
+
+---
+
+## 22. Standing limitations
 
 Not defects. Things Marlo cannot currently do, written here so their absence is a decision rather than an omission.
 

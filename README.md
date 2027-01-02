@@ -346,14 +346,14 @@ A rule that measures badly still gets merged. It is published with its real numb
 
 ## Reading order, if you have twenty minutes
 
-|                                                |                                                                                    |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [RESEARCH.md](RESEARCH.md)                     | What was measured before any code was written, and the eight things it rules out   |
-| [DECISIONS.md](DECISIONS.md)                   | Fifteen decisions, each stating what would make it wrong                           |
-| [HONESTY.md](HONESTY.md)                       | Seventeen entries. Every defect found during the build, with what reported success |
-| [calibration/README.md](calibration/README.md) | The generated table, per rule, per engine                                          |
-| [ARCHITECTURE.md](ARCHITECTURE.md)             | How a page moves through the pipeline                                              |
-| [HANDOFF.md](HANDOFF.md)                       | What is real, what is stubbed, what is deferred, and the traps                     |
+|                                                |                                                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [RESEARCH.md](RESEARCH.md)                     | What was measured before any code was written, and the eight things it rules out    |
+| [DECISIONS.md](DECISIONS.md)                   | Fifteen decisions, each stating what would make it wrong                            |
+| [HONESTY.md](HONESTY.md)                       | Twenty-one entries. Every defect found during the build, with what reported success |
+| [calibration/README.md](calibration/README.md) | The generated table, per rule, per engine                                           |
+| [ARCHITECTURE.md](ARCHITECTURE.md)             | How a page moves through the pipeline                                               |
+| [HANDOFF.md](HANDOFF.md)                       | What is real, what is stubbed, what is deferred, and the traps                      |
 
 `HONESTY.md` existed before the product did. It is not a postmortem, it is a design constraint: a project whose claim is "we tell you when we are wrong" needs somewhere to write that down before it has anything to be wrong about.
 
