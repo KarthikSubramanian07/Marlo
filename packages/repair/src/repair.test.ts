@@ -311,6 +311,80 @@ describe('the codemods', () => {
     expect(edits[0]?.after).toContain('0.01em');
   });
 
+  /** What a codemod turns a document into, and it must have had something to do. */
+  const fixedBy = (actRuleId: ActRuleId, html: string): string => {
+    const { edits } = runCodemod({ html, file: 'x.html', actRuleId });
+    expect(edits.length, `${actRuleId} declined ${html}`).toBeGreaterThan(0);
+    return applyEdits(html, edits);
+  };
+
+  it('deletes only what it has to, whatever quotes the author used', () => {
+    for (const [rule, before, after] of [
+      // Double quotes inside single ones. This came back as style="font-family: "Inter"...
+      [
+        '78fd32',
+        `<p style='font-family: "Inter"; line-height: 1em !important'>x</p>`,
+        `<p style='font-family: "Inter"; line-height: 1em'>x</p>`,
+      ],
+      [
+        '78fd32',
+        `<p style="font-family: 'Inter'; line-height: 1em !important">x</p>`,
+        `<p style="font-family: 'Inter'; line-height: 1em">x</p>`,
+      ],
+      [
+        '78fd32',
+        '<p style="background: url(a?b&c=1); line-height: 1em !important">x</p>',
+        '<p style="background: url(a?b&c=1); line-height: 1em">x</p>',
+      ],
+      [
+        '78fd32',
+        '<p style="font-family: &quot;Inter&quot;; line-height: 1em !important">x</p>',
+        '<p style="font-family: &quot;Inter&quot;; line-height: 1em">x</p>',
+      ],
+      [
+        '78fd32',
+        '<p STYLE = line-height:1em!important>x</p>',
+        '<p STYLE = "line-height:1em">x</p>',
+      ],
+      // Somebody's custom property is not the property.
+      [
+        '78fd32',
+        '<p style="--line-height: 1 !important; line-height: 1em !important">x</p>',
+        '<p style="--line-height: 1 !important; line-height: 1em">x</p>',
+      ],
+      [
+        'b4f0c3',
+        '<meta name="viewport" content="width=device-width,user-scalable=no,initial-scale=1">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+      ],
+      [
+        'b4f0c3',
+        '<meta name="viewport" content="user-scalable=no, width=device-width">',
+        '<meta name="viewport" content="width=device-width">',
+      ],
+      // Nothing but the removed attribute separates these, so a space has to.
+      ['e6952f', '<br class=a class="b"/>', '<br class=a />'],
+      ['e6952f', '<p class=a class="b"id=c>x</p>', '<p class=a id=c>x</p>'],
+    ] as const) {
+      expect(fixedBy(rule, before)).toBe(after);
+    }
+  });
+
+  it('declines a rename that would write an attribute the element already has', () => {
+    const both = '<input aria-labeledby="a" aria-labelledby="b">';
+    const result = runCodemod({ html: both, file: 'x.html', actRuleId: '5f99a7' });
+    expect(result.edits).toEqual([]);
+    expect(result.declined).toContain('already on this element');
+    // Two misspellings of one name: the first is renamed, the second has nowhere to go.
+    const twice = '<input aria-labeledby="a" aria-labelledb="b">';
+    expect(fixedBy('5f99a7', twice)).toBe('<input aria-labelledby="a" aria-labelledb="b">');
+  });
+
+  it('does not read a boolean out of a word every object happens to answer to', () => {
+    const html = '<input aria-required="constructor">';
+    expect(runCodemod({ html, file: 'x.html', actRuleId: '6a7281' }).edits).toEqual([]);
+  });
+
   it('says why, whenever it produces nothing', () => {
     for (const rule of rulesWithCodemods()) {
       const result = runCodemod({
@@ -372,6 +446,88 @@ describe('properties that must hold for any input', () => {
         .join('');
       return `<${tag}${rendered}>`;
     });
+
+  /* Values that need care to write back: quotes, references, and the declarations to remove. */
+  const awkwardValue = fc
+    .array(
+      fc.constantFrom(
+        'font-family: "A B"',
+        "font-family: 'C'",
+        'line-height: 1em !important',
+        'letter-spacing:.1em!important',
+        'background: url(a?b&c=1)',
+        'content: "&amp;"',
+        'user-scalable=no',
+        'maximum-scale=1',
+        'width=device-width',
+        '&lt;',
+        'yes',
+        '<',
+        '\n',
+      ),
+      { maxLength: 4 },
+    )
+    .chain((parts) => fc.constantFrom(', ', '; ', '').map((separator) => parts.join(separator)));
+
+  const awkwardDocument = fc
+    .array(
+      fc
+        .uniqueArray(
+          fc.tuple(
+            fc.constantFrom('style', 'content', 'aria-required', 'aria-labeledby', 'title'),
+            awkwardValue,
+            fc.constantFrom('"', "'"),
+          ),
+          { selector: ([name]) => name, maxLength: 5 },
+        )
+        .map(
+          (attrs) =>
+            `<meta name="viewport"${attrs
+              .map(([name, value, quote]) => {
+                const inner = value.replaceAll(quote, quote === '"' ? '&quot;' : '&#39;');
+                return ` ${name}=${quote}${inner}${quote}`;
+              })
+              .join('')}>`,
+        ),
+      { minLength: 1, maxLength: 3 },
+    )
+    .map((tags) => `<!doctype html><html lang="en"><head>${tags.join('')}</head></html>`);
+
+  it('reads back with the change it made and every other attribute as it was', async () => {
+    // The output is parsed again, which is what a browser will do with it. A style attribute
+    // ending at its first inner quote passes every other property in this file.
+    const removed = /\s*!\s*important|\s*(?:user-scalable=no|maximum-scale=1)\s*|[\s,]/g;
+    const edited: Readonly<Record<string, string>> = {
+      b4f0c3: 'content',
+      '6a7281': 'aria-required',
+      '5f99a7': 'aria-labeledby',
+      '24afc2': 'style',
+      '78fd32': 'style',
+      '9e45ec': 'style',
+    };
+    await fc.assert(
+      fc.property(awkwardDocument, (html) => {
+        for (const [rule, target] of Object.entries(edited)) {
+          const { edits } = runCodemod({ html, file: 'x.html', actRuleId: rule });
+          const before = indexElements(html, 'x.html');
+          const after = indexElements(applyEdits(html, edits), 'x.html');
+          expect(after).toHaveLength(before.length);
+          before.forEach((element, i) => {
+            const now = new Map(after[i]?.values);
+            for (const [name, value] of element.values) {
+              const renamed = name === 'aria-labeledby' && rule === '5f99a7';
+              const read = now.get(renamed ? 'aria-labelledby' : name);
+              if (name !== target || renamed) expect(read).toBe(value);
+              else if (rule === '6a7281') expect([value, 'true']).toContain(read);
+              else expect(read?.replace(removed, '')).toBe(value.replace(removed, ''));
+            }
+            expect(now.size).toBe(element.values.size);
+          });
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
 
   const document = fc
     .array(startTag, { minLength: 1, maxLength: 6 })
