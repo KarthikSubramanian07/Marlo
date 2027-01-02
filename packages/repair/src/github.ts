@@ -35,11 +35,11 @@ export interface GitHubClient {
   /** Creates `refs/heads/<name>` at `fromSha`. Fails if it exists; never moves an existing ref. */
   createBranch(name: string, fromSha: string): Promise<void>;
   /**
-   * One commit on `branch` containing `files`, fast-forward only. Returns the commit sha.
-   * The ref update is never forced: if the branch moved since it was created, this fails.
+   * One commit on top of `parentSha` containing `files`. Returns its sha. No ref points at it
+   * yet, so a failure here leaves nothing behind that a later run would trip over.
    */
   commitFiles(
-    branch: string,
+    parentSha: string,
     files: readonly PlannedFile[],
     message: string,
     author: CommitAuthor,
@@ -128,7 +128,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
   const repoPath = `/repos/${seg(options.owner)}/${seg(options.repo)}`;
 
   async function call(
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST',
     path: string,
     body?: unknown,
   ): Promise<{ status: number; json: unknown }> {
@@ -200,12 +200,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
       await call('POST', `${repoPath}/git/refs`, { ref: `refs/heads/${name}`, sha: fromSha });
     },
 
-    async commitFiles(branch, files, message, author) {
-      assertMarloBranch(branch);
-      const parent = await client.branchSha(branch);
-      if (parent === null) {
-        throw new RefusedError(`cannot commit to "${branch}": the branch does not exist.`);
-      }
+    async commitFiles(parent, files, message, author) {
       const commitPath = `${repoPath}/git/commits/${seg(parent)}`;
       const parentCommit = await call('GET', commitPath);
       const baseTree = str(field(parentCommit.json, 'tree'), 'sha', commitPath);
@@ -230,15 +225,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
         parents: [parent],
         author: { name: author.name, email: author.email },
       });
-      const sha = str(commit.json, 'sha', `${repoPath}/git/commits`);
-      // `force: false` is the default and is spelled out anyway, because this is the one
-      // call in the codebase that moves a ref and the reader should not have to look it up.
-      await call(
-        'PATCH',
-        `${repoPath}/git/refs/${seg('heads')}/${branch.split('/').map(seg).join('/')}`,
-        { sha, force: false },
-      );
-      return sha;
+      return str(commit.json, 'sha', `${repoPath}/git/commits`);
     },
 
     async openPullRequest(input) {
@@ -262,9 +249,15 @@ export interface FakeRepository {
   defaultBranch: string;
   /** Branch name to commit sha. */
   branches: Map<string, string>;
-  /** Branch name to the files committed on it. */
+  /** Branch name to the files in the commit it was created at. */
   files: Map<string, readonly PlannedFile[]>;
-  commits: { branch: string; sha: string; message: string; author: CommitAuthor }[];
+  commits: {
+    sha: string;
+    parent: string;
+    files: readonly PlannedFile[];
+    message: string;
+    author: CommitAuthor;
+  }[];
   pulls: { number: number; head: string; base: string; title: string; body: string; url: string }[];
   /** Every write, in order. Reads are not recorded; the point is to see what changed. */
   writes: string[];
@@ -320,28 +313,21 @@ export class InMemoryGitHub implements GitHubClient {
       );
     }
     this.state.branches.set(name, fromSha);
+    const commit = this.state.commits.find((c) => c.sha === fromSha);
+    if (commit !== undefined) this.state.files.set(name, commit.files);
     this.state.writes.push(`createBranch ${name}`);
     return Promise.resolve();
   }
 
   commitFiles(
-    branch: string,
+    parentSha: string,
     files: readonly PlannedFile[],
     message: string,
     author: CommitAuthor,
   ): Promise<string> {
-    const refusal = outsidePrefix(branch);
-    if (refusal !== null) return Promise.reject(refusal);
-    if (!this.state.branches.has(branch)) {
-      return Promise.reject(
-        new RefusedError(`cannot commit to "${branch}": the branch does not exist.`),
-      );
-    }
     const sha = this.nextSha();
-    this.state.branches.set(branch, sha);
-    this.state.files.set(branch, files);
-    this.state.commits.push({ branch, sha, message, author });
-    this.state.writes.push(`commit ${branch} ${String(files.length)} file(s)`);
+    this.state.commits.push({ sha, parent: parentSha, files, message, author });
+    this.state.writes.push(`commit ${String(files.length)} file(s)`);
     return Promise.resolve(sha);
   }
 
@@ -425,13 +411,16 @@ export async function openPlannedPullRequest(
     return { kind: 'refused', reason: `the base branch "${base}" does not exist.` };
   }
 
-  await client.createBranch(branch, baseSha);
+  // The branch is how the next run knows this content was already offered, so it is created
+  // only once the commit it points at exists. Created first, a failed commit left an empty
+  // branch behind and every later run stopped at it.
   const commitSha = await client.commitFiles(
-    branch,
+    baseSha,
     plan.files,
     plan.commitMessage,
     options.author ?? DEFAULT_COMMIT_AUTHOR,
   );
+  await client.createBranch(branch, commitSha);
   const pull = await client.openPullRequest({
     head: branch,
     base,
