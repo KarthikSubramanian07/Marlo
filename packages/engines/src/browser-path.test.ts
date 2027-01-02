@@ -159,6 +159,28 @@ describe('injecting a script once', () => {
     expect(reads).toBe(1);
     expect(present.injected).toEqual([]);
   });
+
+  it('evaluates the source instead when the page refuses a script element', async () => {
+    // What a page with a strict Content-Security-Policy does. esbuild's bundles open with
+    // "use strict", where a `var` in evaluated code is not a global. Plain JavaScript, so it
+    // can be evaluated here the way a page evaluates it.
+    let returned: unknown = 'nothing ran';
+    const page: BrowserPageLike = {
+      addScriptTag: () => Promise.reject(new Error('violates the Content Security Policy')),
+      evaluate(expression) {
+        returned = (0, eval)(expression);
+        return Promise.resolve(returned);
+      },
+    };
+    const source = '"use strict"; var MarloProbe = (() => ({ run: () => 1 }))(); // end';
+    try {
+      await ensureScript(page, 'MarloProbe', () => source);
+      expect(returned).toBeUndefined();
+      expect(Reflect.get(globalThis, 'MarloProbe')).toHaveProperty('run');
+    } finally {
+      Reflect.deleteProperty(globalThis, 'MarloProbe');
+    }
+  });
 });
 
 describe('the selector convention travels into the page as source', () => {

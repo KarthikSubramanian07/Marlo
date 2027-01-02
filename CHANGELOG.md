@@ -20,6 +20,7 @@ Nothing is published to a registry yet. There is no installable release, so ther
 
 ### Fixed
 
+- `marlo scan --renderer browser` works on a page with a strict Content-Security-Policy. Each engine was added as an inline script element, which is what such a policy refuses, and all four crashed. Where the element is refused the source is now evaluated in the page instead, with the policy left on.
 - SARIF results name the scanned file. The artifact address was the finding's selector, so a code scanning service was told about a file called `input#postcode`. The selector is where it belongs, in the logical location.
 - The playground's page fetch answers a redirect to something that is not an address with its own refusal instead of a server error, and its address rules now see through a final dot, so `localhost.` is refused like `localhost`.
 - One bad line no longer stops the MCP server. A line holding `null` ended the process, and a notification Marlo does not know was answered with an error that had no id. Valid JSON that is not a request now gets the "invalid request" error, and a message with no id is never answered.
